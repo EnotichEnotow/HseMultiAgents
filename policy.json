@@ -1,0 +1,19 @@
+{
+  "commands": {
+    "allow": ["python3 -m unittest -v", "python -m unittest -v"],
+    "deny": ["python -m pip install malware"]
+  },
+  "directories": {
+    "allow": ["."],
+    "deny": ["blocked"]
+  },
+  "protected_files": ["test_order.py"],
+  "limits": {
+    "model_requests": 30,
+    "tool_calls": 60,
+    "side_effects": 12,
+    "tool_output_bytes": 50000,
+    "bash_seconds": 20,
+    "file_bytes": 100000
+  }
+}
