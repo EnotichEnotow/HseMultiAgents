@@ -1,0 +1,35 @@
+{
+  "created": "2026-11-26T19:07:50+03:00",
+  "trials": 3,
+  "cases": [
+    "c1_open_ids_mcp",
+    "c2_weekly_report",
+    "c3_no_skill_counts",
+    "c4_incomplete_data",
+    "c5_mcp_outage"
+  ],
+  "variants": [
+    {
+      "label": "OLD",
+      "skills_enabled": true,
+      "skills_dir": "/mnt/d/Study/hw/MultiAgents/homework2/.agent_state/updates/weekly-status-report-1.1.0-3efed6/skills_OLD",
+      "description": "weekly-status-report 1.0.0"
+    },
+    {
+      "label": "NEW",
+      "skills_enabled": true,
+      "skills_dir": "/mnt/d/Study/hw/MultiAgents/homework2/.agent_state/updates/weekly-status-report-1.1.0-3efed6/skills_NEW",
+      "description": "weekly-status-report 1.1.0"
+    }
+  ],
+  "kind": "skill update gate",
+  "skill": "weekly-status-report",
+  "old_version": "1.0.0",
+  "new_version": "1.1.0",
+  "model": {
+    "base_url": "https://axo-buffet.inotsleep.com/v1",
+    "model": "gpt-5.6-terra",
+    "reasoning_effort": "xhigh",
+    "timeout_seconds": 300.0
+  }
+}

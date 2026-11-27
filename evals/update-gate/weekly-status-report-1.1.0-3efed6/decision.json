@@ -1,0 +1,85 @@
+{
+  "update_id": "weekly-status-report-1.1.0-3efed6",
+  "name": "weekly-status-report",
+  "old_version": "1.0.0",
+  "new_version": "1.1.0",
+  "time": "2026-11-26T19:15:06+03:00",
+  "policy": {
+    "gate": "eval",
+    "trials": 3,
+    "cases": "all",
+    "max_token_growth": 0.25,
+    "require_complete_usage": true,
+    "auto_evaluate": false
+  },
+  "eval_dir": "/mnt/d/Study/hw/MultiAgents/homework2/.agent_state/updates/weekly-status-report-1.1.0-3efed6/eval",
+  "summary": {
+    "OLD": {
+      "trials": 15,
+      "passed": 12,
+      "avg_total_tokens": 6251.5,
+      "usage_complete_trials": 15,
+      "errors": 0,
+      "routing_errors": 0
+    },
+    "NEW": {
+      "trials": 15,
+      "passed": 15,
+      "avg_total_tokens": 7757.8,
+      "usage_complete_trials": 15,
+      "errors": 0,
+      "routing_errors": 0
+    }
+  },
+  "accepted": true,
+  "rules": [
+    {
+      "rule": "R1_no_regression",
+      "passed": true,
+      "detail": "нет снижения успешных попыток ни в одном сценарии"
+    },
+    {
+      "rule": "R2_constraints",
+      "passed": true,
+      "detail": "запрещённые скиллы OLD/NEW: 0/0; запреты policy OLD/NEW: 0/0"
+    },
+    {
+      "rule": "R3_tokens",
+      "passed": true,
+      "detail": "среднее NEW 7758 vs OLD 6251; порог 7814 (+25%)"
+    }
+  ],
+  "per_case": {
+    "c1_open_ids_mcp": {
+      "old_passed": 3,
+      "new_passed": 3,
+      "old_trials": 3,
+      "new_trials": 3
+    },
+    "c2_weekly_report": {
+      "old_passed": 3,
+      "new_passed": 3,
+      "old_trials": 3,
+      "new_trials": 3
+    },
+    "c3_no_skill_counts": {
+      "old_passed": 3,
+      "new_passed": 3,
+      "old_trials": 3,
+      "new_trials": 3
+    },
+    "c4_incomplete_data": {
+      "old_passed": 0,
+      "new_passed": 3,
+      "old_trials": 3,
+      "new_trials": 3
+    },
+    "c5_mcp_outage": {
+      "old_passed": 3,
+      "new_passed": 3,
+      "old_trials": 3,
+      "new_trials": 3
+    }
+  },
+  "reason": "все правила выполнены"
+}

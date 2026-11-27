@@ -1,0 +1,32 @@
+{
+  "created": "2026-11-26T19:02:01+03:00",
+  "trials": 3,
+  "cases": [
+    "c1_open_ids_mcp",
+    "c2_weekly_report",
+    "c3_no_skill_counts",
+    "c4_incomplete_data",
+    "c5_mcp_outage"
+  ],
+  "variants": [
+    {
+      "label": "A",
+      "skills_enabled": false,
+      "skills_dir": "default",
+      "description": "агент без каталога скиллов, их инструкций и загрузчика"
+    },
+    {
+      "label": "B",
+      "skills_enabled": true,
+      "skills_dir": "/mnt/d/Study/hw/MultiAgents/homework2/evals/results/final-ab/skills_snapshot",
+      "description": "тот же агент с поддержкой скиллов (замороженный снимок)"
+    }
+  ],
+  "model": {
+    "base_url": "https://axo-buffet.inotsleep.com/v1",
+    "model": "gpt-5.6-terra",
+    "reasoning_effort": "medium",
+    "timeout_seconds": 300.0
+  },
+  "kind": "A/B skills"
+}

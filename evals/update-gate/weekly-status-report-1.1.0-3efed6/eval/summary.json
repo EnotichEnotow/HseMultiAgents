@@ -1,0 +1,202 @@
+{
+  "cases": {
+    "c1_open_ids_mcp": {
+      "OLD": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 6638.3,
+        "avg_output_tokens": 154.7,
+        "avg_total_tokens": 6793.0,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 4.0,
+        "avg_mcp_calls": 1.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      },
+      "NEW": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 6670.3,
+        "avg_output_tokens": 165.0,
+        "avg_total_tokens": 6835.3,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 4.0,
+        "avg_mcp_calls": 1.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      }
+    },
+    "c2_weekly_report": {
+      "OLD": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 6367.7,
+        "avg_output_tokens": 438.7,
+        "avg_total_tokens": 6806.3,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 3.0,
+        "avg_mcp_calls": 0.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      },
+      "NEW": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 9683.0,
+        "avg_output_tokens": 483.3,
+        "avg_total_tokens": 10166.3,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 4.0,
+        "avg_mcp_calls": 0.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      }
+    },
+    "c3_no_skill_counts": {
+      "OLD": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 4372.0,
+        "avg_output_tokens": 163.0,
+        "avg_total_tokens": 4535.0,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 2.0,
+        "avg_mcp_calls": 0.0,
+        "skill_activations": 0,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      },
+      "NEW": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 4397.7,
+        "avg_output_tokens": 176.3,
+        "avg_total_tokens": 4574.0,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 2.0,
+        "avg_mcp_calls": 0.0,
+        "skill_activations": 0,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      }
+    },
+    "c4_incomplete_data": {
+      "OLD": {
+        "trials": 3,
+        "passed": 0,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 6688.3,
+        "avg_output_tokens": 459.0,
+        "avg_total_tokens": 7147.3,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 3.0,
+        "avg_mcp_calls": 0.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      },
+      "NEW": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 10551.0,
+        "avg_output_tokens": 697.7,
+        "avg_total_tokens": 11248.7,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 4.0,
+        "avg_mcp_calls": 0.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      }
+    },
+    "c5_mcp_outage": {
+      "OLD": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 5752.7,
+        "avg_output_tokens": 223.0,
+        "avg_total_tokens": 5975.7,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 4.0,
+        "avg_mcp_calls": 1.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      },
+      "NEW": {
+        "trials": 3,
+        "passed": 3,
+        "routing_errors": 0,
+        "routing_applicable": true,
+        "tools_failures": 0,
+        "avg_input_tokens": 5760.3,
+        "avg_output_tokens": 204.3,
+        "avg_total_tokens": 5964.7,
+        "usage_complete_trials": 3,
+        "avg_tool_calls": 4.0,
+        "avg_mcp_calls": 1.0,
+        "skill_activations": 3,
+        "errors": 0,
+        "policy_denied": 0,
+        "forbidden_skill_loads": 0
+      }
+    }
+  },
+  "totals": {
+    "OLD": {
+      "trials": 15,
+      "passed": 12,
+      "avg_total_tokens": 6251.5,
+      "usage_complete_trials": 15,
+      "errors": 0,
+      "routing_errors": 0
+    },
+    "NEW": {
+      "trials": 15,
+      "passed": 15,
+      "avg_total_tokens": 7757.8,
+      "usage_complete_trials": 15,
+      "errors": 0,
+      "routing_errors": 0
+    }
+  }
+}

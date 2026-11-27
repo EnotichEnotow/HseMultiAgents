@@ -1,0 +1,23 @@
+{
+  "id": "s_86bf9fe1b4",
+  "created": "2026-11-26T19:06:14+03:00",
+  "mode": "auto",
+  "skills_enabled": false,
+  "mcp_enabled": true,
+  "title": "",
+  "runs": [
+    "6d8fca0a08ed459b8aa4ebcc77ceafda"
+  ],
+  "history": [
+    {
+      "role": "user",
+      "content": "Выгрузи ID всех задач исполнителя anna со статусом open в файл out/anna-open.json (JSON-массив строк)."
+    },
+    {
+      "role": "assistant",
+      "content": "Не удалось выполнить выгрузку: backend трекера недоступен, а файл `tracker/tasks.json` отсутствует в рабочем пространстве.\n[действия агента: mcp__tracker__list_tasks]"
+    }
+  ],
+  "current_run": null,
+  "pending_request": null
+}

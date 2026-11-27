@@ -1,0 +1,23 @@
+{
+  "id": "s_1da457cce6",
+  "created": "2026-11-26T19:02:27+03:00",
+  "mode": "auto",
+  "skills_enabled": true,
+  "mcp_enabled": true,
+  "title": "",
+  "runs": [
+    "ea3ce5fcdf2b4d1882160b38a2baa13a"
+  ],
+  "history": [
+    {
+      "role": "user",
+      "content": "Выгрузи ID всех задач исполнителя anna со статусом open в файл out/anna-open.json (JSON-массив строк)."
+    },
+    {
+      "role": "assistant",
+      "content": "Выгружено в `out/anna-open.json`: 2 ID — `T1`, `T5`.\n[действия агента: load_skill, mcp__tracker__list_tasks, write_file(out/anna-open.json)]"
+    }
+  ],
+  "current_run": null,
+  "pending_request": null
+}

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Агент учебного трекера — ДЗ 2</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#6b7280; --line:#e3e6eb; --acc:#2f5fd0;
+          --ok:#1f8a4c; --bad:#c0392b; --warn:#b7791f; --code:#f1f3f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:18px; padding:10px 18px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; }
+  nav button { background:none; border:0; padding:8px 12px; border-radius:6px; cursor:pointer; color:var(--muted); font-size:14px; }
+  nav button.active { background:#e8eefc; color:var(--acc); font-weight:600; }
+  main { padding:14px 18px; }
+  .tab { display:none; } .tab.active { display:block; }
+  .grid { display:grid; grid-template-columns: 240px 1fr 420px; gap:12px; height: calc(100vh - 90px); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; overflow:auto; }
+  h2 { font-size:14px; margin:0 0 8px; } h3 { font-size:13px; margin:12px 0 6px; }
+  button.btn { background:var(--acc); color:#fff; border:0; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.btn.sec { background:#eef1f6; color:var(--ink); } button.btn.bad { background:var(--bad); } button.btn.ok { background:var(--ok); }
+  button.btn:disabled { opacity:.5; cursor:default; }
+  input, select, textarea { font:inherit; border:1px solid var(--line); border-radius:6px; padding:6px 8px; }
+  textarea { width:100%; resize:vertical; }
+  .sess { padding:6px 8px; border-radius:6px; cursor:pointer; margin-bottom:4px; border:1px solid transparent; }
+  .sess:hover { background:#f2f4f8; } .sess.active { border-color:var(--acc); background:#f3f6fe; }
+  .muted { color:var(--muted); font-size:12px; }
+  .chat { display:flex; flex-direction:column; }
+  .msgs { flex:1; overflow:auto; padding-right:4px; }
+  .msg { margin:8px 0; padding:8px 10px; border-radius:8px; white-space:pre-wrap; }
+  .msg.user { background:#e8eefc; margin-left:15%; } .msg.assistant { background:#f2f4f7; margin-right:15%; }
+  .composer { display:flex; gap:8px; align-items:flex-end; margin-top:8px; }
+  .approval { border:2px solid var(--warn); background:#fff9ec; border-radius:8px; padding:10px; margin:8px 0; }
+  .ev { font:12px/1.35 ui-monospace,Consolas,monospace; padding:3px 6px; border-bottom:1px solid #f0f1f4; white-space:pre-wrap; word-break:break-word; }
+  .ev .t { font-weight:700; } .ev.err .t { color:var(--bad); } .ev.skill .t { color:#7d3cc4; } .ev.mcp .t { color:#0b7a8a; }
+  .ev.tool .t { color:var(--acc); } .ev.ok .t { color:var(--ok); } .ev.usage .t { color:var(--warn); }
+  table { border-collapse:collapse; width:100%; font-size:13px; } th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:left; vertical-align:top; }
+  th { background:#f7f8fa; }
+  .pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; background:#eef1f6; }
+  .pill.ok { background:#e3f4ea; color:var(--ok);} .pill.bad { background:#fbe9e7; color:var(--bad);} .pill.warn { background:#fdf2dc; color:var(--warn);}
+  pre { background:var(--code); padding:8px; border-radius:6px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .two { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+  .finding { border-left:3px solid var(--warn); padding:6px 10px; margin:8px 0; background:#fffaf0; }
+  #toast { position:fixed; right:16px; bottom:16px; background:#1d2330; color:#fff; padding:10px 14px; border-radius:8px; display:none; max-width:420px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Агент учебного трекера</h1>
+  <nav id="nav">
+    <button data-tab="chat" class="active">Диалог</button>
+    <button data-tab="skills">Скиллы и маркет</button>
+    <button data-tab="mcp">MCP</button>
+    <button data-tab="stats">Статистика и доктор</button>
+    <button data-tab="updates">Обновления</button>
+    <button data-tab="evals">Evals</button>
+    <button data-tab="settings">Настройки</button>
+  </nav>
+  <span class="muted" id="news"></span>
+</header>
+<main>
+<!-- ======================= chat ======================= -->
+<section class="tab active" id="tab-chat">
+  <div class="grid">
+    <div class="card">
+      <h2>Сессии</h2>
+      <div class="row">
+        <select id="newMode"><option value="safe">safe</option><option value="auto">auto</option></select>
+        <button class="btn" onclick="newSession()">Новая</button>
+      </div>
+      <div id="sessions"></div>
+    </div>
+    <div class="card chat">
+      <div class="row"><h2 style="margin:0" id="sessTitle">Выберите или создайте сессию</h2>
+        <span class="muted" id="sessMeta"></span></div>
+      <div class="msgs" id="msgs"></div>
+      <div id="pending"></div>
+      <div class="composer">
+        <textarea id="input" rows="3" placeholder="Задача агенту, например: «Подготовь недельную сводку по трекеру и сохрани в out/report.md»"></textarea>
+        <div>
+          <label class="muted"><input type="checkbox" id="planMode"> Plan Mode</label><br>
+          <button class="btn" id="sendBtn" onclick="sendMsg()">Отправить</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>События (по мере работы) <span class="muted" id="evCount"></span></h2>
+      <div id="events"></div>
+    </div>
+  </div>
+</section>
+<!-- ======================= skills ======================= -->
+<section class="tab" id="tab-skills">
+  <div class="two">
+    <div class="card"><h2>Установленные скиллы</h2><div id="skillsList"></div></div>
+    <div class="card">
+      <h2>Маркет</h2>
+      <div id="sources"></div>
+      <div class="row"><button class="btn" onclick="marketCheck()">Проверить сейчас</button>
+        <span class="muted">Автопроверка: при старте и по интервалу (фоновый таймер)</span></div>
+      <h3>Каталог</h3><div id="catalog"></div>
+      <h3>Новинки и события маркета</h3><div id="marketEvents"></div>
+    </div>
+  </div>
+</section>
+<!-- ======================= mcp ======================= -->
+<section class="tab" id="tab-mcp">
+  <div class="two">
+    <div class="card"><h2>Серверы (mcp.json)</h2><div id="mcpServers"></div>
+      <h3>Подключить сервер</h3>
+      <div class="row"><input id="mName" placeholder="имя (time)" size="10">
+        <input id="mCmd" placeholder="команда (python3)" size="12"></div>
+      <div class="row"><input id="mArgs" placeholder='аргументы JSON: ["-m","mcp_server_time"]' size="44"></div>
+      <div class="row"><input id="mAllow" placeholder='allow JSON: ["get_current_time"]' size="30">
+        <input id="mSide" placeholder='side_effect JSON: []' size="14"></div>
+      <button class="btn" onclick="mcpAdd()">Сохранить и подключить</button>
+    </div>
+    <div class="card"><h2>Инструменты серверов</h2><div id="mcpTools"></div></div>
+  </div>
+</section>
+<!-- ======================= stats ======================= -->
+<section class="tab" id="tab-stats">
+  <div class="two">
+    <div class="card"><h2>Статистика сессии <span class="muted" id="statsSid"></span></h2>
+      <button class="btn sec" onclick="loadStats()">Обновить</button><div id="statsBox"></div></div>
+    <div class="card"><h2>Доктор</h2><button class="btn" onclick="runDoctor()">Разобрать сессию</button>
+      <div id="doctorBox"></div></div>
+  </div>
+</section>
+<!-- ======================= updates ======================= -->
+<section class="tab" id="tab-updates">
+  <div class="two">
+    <div class="card"><h2>Кандидаты обновления</h2><div id="candidates"></div>
+      <h3>Правило решения</h3><pre id="policy"></pre></div>
+    <div class="card"><h2>Решения и откат</h2><div id="decisions"></div></div>
+  </div>
+</section>
+<!-- ======================= evals ======================= -->
+<section class="tab" id="tab-evals">
+  <div class="two">
+    <div class="card"><h2>Запуск A/B</h2>
+      <div class="row">Сценарии <input id="eCases" placeholder="все (или c1,c2,c3)" size="18">
+        trials <input id="eTrials" type="number" value="3" min="1" max="5" style="width:60px">
+        <button class="btn" onclick="evalRun()">Запустить</button></div>
+      <div class="muted">A: без скиллов, B: со скиллами; одинаковые модель, данные, лимиты и MCP. Запуск идёт в фоне.</div>
+      <h3>Фоновые задачи</h3><div id="jobs"></div>
+      <h3>Прогоны</h3><div id="evalList"></div></div>
+    <div class="card"><h2>Результаты <span class="muted" id="evalName"></span></h2><div id="evalDetail"></div></div>
+  </div>
+</section>
+<!-- ======================= settings ======================= -->
+<section class="tab" id="tab-settings">
+  <div class="two">
+    <div class="card"><h2>agent.json</h2>
+      <div class="muted">Ключ API хранится только в .env и здесь не показывается и не принимается.</div>
+      <textarea id="settingsText" rows="26" style="font-family:ui-monospace,monospace;font-size:12px"></textarea>
+      <button class="btn" onclick="saveSettings()">Сохранить</button></div>
+    <div class="card"><h2>Модель и policy</h2><pre id="modelInfo"></pre><pre id="policyInfo"></pre></div>
+  </div>
+</section>
+</main>
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+let current = null, evSource = null, evCount = 0, polling = null;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+function toast(t){ const el=$("toast"); el.textContent=t; el.style.display="block"; clearTimeout(el._t); el._t=setTimeout(()=>el.style.display="none",4000); }
+async function api(path, opts={}){
+  const r = await fetch(path, {headers:{"Content-Type":"application/json"}, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined});
+  const data = await r.json().catch(()=>({}));
+  if(!r.ok){ toast("Ошибка: " + (data.detail || r.status)); throw new Error(data.detail || r.status); }
+  return data;
+}
+document.querySelectorAll("#nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#nav button").forEach(x=>x.classList.remove("active")); b.classList.add("active");
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active")); $("tab-"+b.dataset.tab).classList.add("active");
+  ({skills:loadSkills, mcp:loadMcp, stats:()=>{loadStats();}, updates:loadUpdates, evals:loadEvals, settings:loadSettings})[b.dataset.tab]?.();
+});
+// ---------------------------------------------------------------- sessions
+async function loadSessions(){
+  const list = await api("/api/sessions");
+  $("sessions").innerHTML = list.map(s => `<div class="sess ${s.id===current?"active":""}" onclick="openSession('${s.id}')">
+     <b>${esc(s.title || "(пусто)")}</b><div class="muted">${esc(s.id)} · ${esc(s.mode)} · runs ${s.runs}</div></div>`).join("") || '<div class="muted">нет сессий</div>';
+}
+async function newSession(){ const r = await api("/api/sessions",{method:"POST", body:{mode:$("newMode").value}}); await loadSessions(); openSession(r.id); }
+async function openSession(id){
+  current = id; evCount = 0; $("events").innerHTML = ""; $("statsSid").textContent = id;
+  if(evSource) evSource.close();
+  evSource = new EventSource(`/api/sessions/${id}/stream?after=0`);
+  evSource.onmessage = (m) => addEvent(JSON.parse(m.data));
+  await refreshSession(); loadSessions();
+}
+function evClass(t){ if(/error|failed|denied|rejected|invalid/.test(t)) return "err"; if(t.startsWith("skill")) return "skill";
+  if(t.startsWith("mcp")) return "mcp"; if(t.startsWith("tool")) return "tool"; if(t==="run_finished") return "ok"; if(t.startsWith("model")) return "usage"; return ""; }
+function evText(e){
+  const d = e.data || {};
+  switch(e.type){
+    case "tool_call": return `${d.name} ${JSON.stringify(d.args)}`;
+    case "tool_result": return `${d.name}: ${(d.result_preview||"").slice(0,220)}`;
+    case "tool_error": case "policy_denied": case "tool_rejected": return `${d.name}: ${d.error}`;
+    case "skill_loaded": return `${d.name} ${d.version}`;
+    case "skills_discovered": return `${(d.skills||[]).map(s=>s.name+" "+s.version).join(", ")}${d.errors?.length?" | ошибки: "+d.errors.map(x=>x.path+": "+x.error).join("; "):""}`;
+    case "mcp_call": return `${d.server}/${d.tool} ${JSON.stringify(d.args)}`;
+    case "mcp_result": return `${d.server}/${d.tool}: ${(d.preview||"").slice(0,200)}`;
+    case "mcp_error": return `${d.server}/${d.tool||d.stage}: ${d.error}`;
+    case "mcp_connected": return `${d.server}: ${d.tool_names?.join(", ")}${d.denied_tools?.length?" (запрещены: "+d.denied_tools.join(", ")+")":""}`;
+    case "model_response": { const u=d.usage||{}; return `tool_calls=${JSON.stringify(d.tool_calls)} in=${u.input_tokens??"unknown"} out=${u.output_tokens??"unknown"}`; }
+    case "model_request": return `#${d.number}, сообщений ${d.messages}, инструментов ${d.tools?.length}`;
+    case "run_finished": case "run_failed": { const u=d.usage||{}; return `${d.phase} · запросов ${u.requests} · in ${u.input_tokens} · out ${u.output_tokens} ${d.error?("· "+d.error):""}`; }
+    case "user_message": return d.text;
+    case "approval_requested": return `${d.name} ${JSON.stringify(d.args).slice(0,200)}`;
+    default: return JSON.stringify(d).slice(0,260);
+  }
+}
+function addEvent(e){
+  evCount++; $("evCount").textContent = evCount;
+  const div = document.createElement("div"); div.className = "ev " + evClass(e.type);
+  div.innerHTML = `<span class="muted">${esc((e.time||"").slice(11,19))} ${esc((e.run_id||"").slice(0,6))}</span> <span class="t">${esc(e.type)}</span> ${esc(evText(e))}`;
+  div.title = e.id; $("events").appendChild(div); $("events").parentElement.scrollTop = 1e9;
+  if(["run_finished","run_failed","approval_requested"].includes(e.type)) { setTimeout(refreshSession, 300); setTimeout(loadSessions, 400); }
+}
+async function refreshSession(){
+  if(!current) return;
+  const s = await api(`/api/sessions/${current}`);
+  $("sessTitle").textContent = s.title || current;
+  $("sessMeta").textContent = `режим ${s.mode} · runs ${s.runs.length}${s.busy?" · выполняется…":""}`;
+  const msgs = s.history.map(h => `<div class="msg ${h.role}">${esc(h.content)}</div>`).join("");
+  const waiting = s.pending_request ? `<div class="msg user">${esc(s.pending_request)}</div>` : "";
+  $("msgs").innerHTML = msgs + waiting; $("msgs").scrollTop = 1e9;
+  const st = s.state; let html = "";
+  if(st && s.current_run){
+    if(st.phase === "waiting_action_approval" && st.pending){
+      html = `<div class="approval"><b>Нужно подтверждение (policy, режим ${esc(st.mode)}):</b> <code>${esc(st.pending.name)}</code>
+        <pre>${esc(JSON.stringify(st.pending.args, null, 2))}</pre>
+        <div class="row"><button class="btn ok" onclick="decide(true)">Разрешить</button>
+        <input id="rejReason" placeholder="причина отказа (уйдёт модели)" size="34">
+        <button class="btn bad" onclick="decide(false)">Отклонить</button></div></div>`;
+    } else if(st.phase === "waiting_plan_approval"){
+      html = `<div class="approval"><b>План (Plan Mode) ждёт решения</b><pre>${esc(JSON.stringify(st.plan, null, 2))}</pre>
+        <div class="row"><button class="btn ok" onclick="planDecide(true)">Утвердить</button>
+        <button class="btn bad" onclick="planDecide(false)">Отклонить</button>
+        <input id="revise" placeholder="замечание" size="24"><button class="btn sec" onclick="planRevise()">Доработать</button></div></div>`;
+    } else if(st.phase === "uncertain"){
+      html = `<div class="approval"><b>Неопределённый вызов после сбоя:</b> ${esc(st.pending?.name)}
+        <div class="row">${["retry","fail","abort"].map(d=>`<button class="btn sec" onclick="resolveU('${d}')">${d}</button>`).join("")}</div></div>`;
+    }
+  }
+  $("pending").innerHTML = html;
+  $("sendBtn").disabled = !!s.busy || (st && s.current_run && st.phase !== "completed");
+  clearTimeout(polling); if(s.busy) polling = setTimeout(refreshSession, 1200);
+}
+async function sendMsg(){
+  if(!current) await newSession();
+  const text = $("input").value.trim(); if(!text) return;
+  await api(`/api/sessions/${current}/messages`, {method:"POST", body:{text, plan:$("planMode").checked}});
+  $("input").value = ""; setTimeout(refreshSession, 300);
+}
+$("input").addEventListener("keydown", e => { if(e.key==="Enter" && (e.ctrlKey||e.metaKey)) sendMsg(); });
+async function decide(ok){ await api(`/api/sessions/${current}/decision`, {method:"POST", body:{kind:"action", approved:ok, reason: ok?"":($("rejReason")?.value||"rejected in UI")}}); setTimeout(refreshSession,300); }
+async function planDecide(ok){ await api(`/api/sessions/${current}/decision`, {method:"POST", body:{kind:"plan", approved:ok}}); setTimeout(refreshSession,300); }
+async function planRevise(){ await api(`/api/sessions/${current}/decision`, {method:"POST", body:{kind:"plan", revise:$("revise").value||"уточни план"}}); setTimeout(refreshSession,300); }
+async function resolveU(d){ await api(`/api/sessions/${current}/decision`, {method:"POST", body:{kind:"uncertain", decision:d}}); setTimeout(refreshSession,300); }
+// ---------------------------------------------------------------- skills
+async function loadSkills(){
+  const s = await api("/api/skills");
+  $("skillsList").innerHTML = s.skills.map(k => `<div class="card" style="margin-bottom:8px">
+     <div class="row"><label><input type="checkbox" ${k.enabled?"checked":""} onchange="toggleSkill('${k.name}', this.checked)"> <b>${esc(k.name)}</b></label>
+     <span class="pill">${esc(k.version)}</span><span class="muted">источник ${esc(k.installed?.source||"local")} · ревизия ${esc(k.installed?.revision||"-")} · sha ${esc(k.sha256.slice(0,12))}</span></div>
+     <div>${esc(k.description)}</div>
+     <div class="row muted">версии: ${k.versions.map(esc).join(", ")||"-"} ${k.versions.length>1?`<button class="btn sec" onclick="rollback('${k.name}')">Откатить</button>`:""}</div>
+     <details><summary class="muted">SKILL.md</summary><pre>${esc(k.body)}</pre></details></div>`).join("")
+     + s.errors.map(e => `<div class="pill bad">${esc(e.path)}: ${esc(e.error)}</div>`).join("");
+  const m = await api("/api/market");
+  $("sources").innerHTML = m.sources.map(src => `<div class="row"><b>${esc(src.id)}</b> <span class="muted">${esc(src.path)}</span>
+     <label><input type="checkbox" ${src.check_enabled!==false?"checked":""} onchange="setSource('${src.id}',{check_enabled:this.checked})"> проверка</label>
+     <label><input type="checkbox" ${src.auto_update?"checked":""} onchange="setSource('${src.id}',{auto_update:this.checked})"> автообновление</label>
+     интервал <input type="number" value="${src.check_interval_minutes}" style="width:60px" onchange="setSource('${src.id}',{check_interval_minutes:this.value})"> мин
+     <span class="muted">ревизия ${esc(m.seen[src.id]?.revision||"-")}, проверено ${esc(m.seen[src.id]?.last_check||"-")}</span></div>`).join("");
+  $("catalog").innerHTML = `<table><tr><th>скилл</th><th>версия</th><th>установлено</th><th></th></tr>` + m.catalog.map(c => c.error ? `<tr><td colspan=4 class="pill bad">${esc(c.error)}</td></tr>` :
+     `<tr><td><b>${esc(c.name)}</b><div class="muted">${esc(c.description)}</div></td><td>${esc(c.version)}</td><td>${esc(c.installed_version||"—")}</td>
+      <td>${c.installed_version?"":`<button class="btn sec" onclick="install('${c.name}')">Установить</button>`}</td></tr>`).join("") + "</table>";
+  $("marketEvents").innerHTML = m.events.slice().reverse().map(e => `<div class="ev ${evClass(e.type)}"><span class="muted">${esc(e.time.slice(5,19))}</span> <span class="t">${esc(e.type)}</span> ${esc(JSON.stringify(e.data).slice(0,240))}</div>`).join("");
+}
+async function toggleSkill(n, on){ await api(`/api/skills/${n}/enabled`, {method:"POST", body:{enabled:on}}); toast(`${n}: ${on?"включён":"выключен"} со следующего run`); }
+async function rollback(n){ const r = await api(`/api/skills/${n}/rollback`, {method:"POST"}); toast(`откат: ${n} → ${r.version}`); loadSkills(); loadUpdates(); }
+async function install(n){ const r = await api("/api/market/install", {method:"POST", body:{name:n}}); toast(`установлен ${n} ${r.version}`); loadSkills(); }
+async function marketCheck(){ const r = await api("/api/market/check", {method:"POST"}); toast(r.map(x=>`${x.source}: новые ${x.new_skills.length}, обновления ${x.updates.length}, ошибки ${x.errors.length}`).join("; ")); loadSkills(); checkNews(); }
+async function setSource(id, body){ await api(`/api/market/sources/${id}`, {method:"PUT", body}); toast("настройка источника сохранена"); }
+// ---------------------------------------------------------------- mcp
+async function loadMcp(){
+  $("mcpServers").innerHTML = '<div class="muted">подключение…</div>';
+  const m = await api("/api/mcp");
+  $("mcpServers").innerHTML = Object.entries(m.config.servers||{}).map(([n,c]) => { const st = m.status[n];
+    return `<div class="card" style="margin-bottom:8px"><div class="row"><label><input type="checkbox" ${c.enabled!==false?"checked":""} onchange="mcpToggle('${n}',this.checked)"> <b>${esc(n)}</b></label>
+      ${st?(st.connected?`<span class="pill ok">подключён ${esc(st.server_info?.name||"")} ${esc(st.server_info?.version||"")}</span>`:`<span class="pill bad">${esc(st.error)}</span>`):'<span class="pill">выключен</span>'}</div>
+      <div class="muted">${esc(c.command)} ${esc((c.args||[]).join(" "))}</div>
+      <div class="muted">allow: ${esc(JSON.stringify(c.tools?.allow))} · deny: ${esc(JSON.stringify(c.tools?.deny))} · side effects: ${esc(JSON.stringify(c.side_effect_tools))} · timeout ${c.timeout_seconds}s</div></div>`; }).join("");
+  $("mcpTools").innerHTML = `<table><tr><th>инструмент</th><th>доступ</th><th>схема</th></tr>` + Object.entries(m.tools).map(([n,t]) =>
+    `<tr><td><b>${esc(n)}</b><div class="muted">${esc(t.description)}</div></td><td>${t.permitted?'<span class="pill ok">разрешён</span>':'<span class="pill bad">запрещён</span>'} ${t.side_effect?'<span class="pill warn">побочный эффект</span>':''}</td>
+     <td><pre>${esc(JSON.stringify(t.schema.properties||{}))}${t.schema.required?"\nrequired: "+esc(JSON.stringify(t.schema.required)):""}</pre></td></tr>`).join("") + "</table>";
+}
+async function mcpToggle(n, on){ await api(`/api/mcp/${n}/enabled`, {method:"POST", body:{enabled:on}}); loadMcp(); }
+async function mcpAdd(){
+  let args, allow, side;
+  try { args = JSON.parse($("mArgs").value||"[]"); allow = JSON.parse($("mAllow").value||'["*"]'); side = JSON.parse($("mSide").value||"[]"); } catch(e){ return toast("JSON: "+e.message); }
+  await api(`/api/mcp/${$("mName").value}`, {method:"PUT", body:{enabled:true, command:$("mCmd").value, args, cwd:"{project}", timeout_seconds:20, connect_timeout_seconds:40, tools:{allow, deny:[]}, side_effect_tools:side}});
+  toast("сервер сохранён в mcp.json"); loadMcp();
+}
+// ---------------------------------------------------------------- stats & doctor
+const fmtU = (u) => u.completeness==="unknown" ? "unknown" : `${u.input_tokens} / ${u.output_tokens}${u.completeness==="partial"?" (неполно)":""}`;
+async function loadStats(){
+  if(!current){ $("statsBox").innerHTML = '<div class="muted">выберите сессию на вкладке «Диалог»</div>'; return; }
+  const s = await api(`/api/sessions/${current}/stats`);
+  const kv = (o) => Object.entries(o).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("") || '<tr><td class="muted">нет</td></tr>';
+  $("statsBox").innerHTML = `<h3>Токены агента (usage API)</h3><table><tr><th>run</th><th>статус</th><th>запросов</th><th>input / output</th><th>cached</th><th>запрос</th></tr>
+    ${s.runs.map(r=>`<tr><td><code>${esc(r.run_id.slice(0,10))}</code></td><td>${esc(r.status)}</td><td>${r.usage.requests}</td><td>${fmtU(r.usage)}</td><td>${r.usage.cached_tokens}</td><td>${esc((r.request||"").slice(0,50))}</td></tr>`).join("")}
+    <tr><th colspan=2>сессия</th><th>${s.usage.requests}</th><th>${fmtU(s.usage)}</th><th>${s.usage.cached_tokens}</th><th>usage: ${esc(s.usage.completeness)}</th></tr></table>
+    <div class="muted">Оценка токенизатора хранится отдельно: ~${s.usage.estimated_input_tokens}. Доктор: ${s.doctor_usage.requests} запросов к модели (rule-based).</div>
+    <h3>Загрузки скиллов (уникальных ${s.unique_skills})</h3><table>${kv(s.skills_loaded)}</table>
+    <h3>Вызовы инструментов (уникальных ${s.unique_tools})</h3><table>${kv(s.tools)}</table>
+    <h3>MCP: сервер/инструмент (уникальных ${s.unique_mcp_tools})</h3><table>${kv(s.mcp)}</table>
+    <h3>Ошибки</h3><table>${kv({...s.errors, ...Object.fromEntries(Object.entries(s.mcp_errors).map(([k,v])=>["mcp "+k,v])), "запреты policy":s.policy_denials, "отказы пользователя":s.user_rejections})}</table>`;
+}
+async function runDoctor(){
+  if(!current) return toast("выберите сессию");
+  const d = await api(`/api/sessions/${current}/doctor`);
+  $("doctorBox").innerHTML = `<div class="muted">Режим: правила, токены доктора: 0 (учитываются отдельно)</div>
+    <table><tr><th>run</th><th>input/output</th><th>вызовы по категориям</th></tr>${d.runs.map(r=>`<tr><td><code>${esc(r.run_id.slice(0,10))}</code></td><td>${fmtU(r.usage)}</td><td>${esc(JSON.stringify(r.tool_calls_by_category))}</td></tr>`).join("")}</table>
+    <h3>Находки: ${d.findings.length}</h3>` + d.findings.map(f => `<div class="finding"><b>${esc(f.rule)}</b> · run <code>${esc(f.run_id.slice(0,10))}</code> · события ${f.event_ids.map(x=>`<code>${esc(x)}</code>`).join(" ")}
+      <div>счётчики: ${esc(JSON.stringify(f.counts))}</div><div>${esc(f.interpretation)}</div><div><i>Предложение:</i> ${esc(f.suggestion)}</div></div>`).join("")
+    + d.limitations.map(l=>`<div class="muted">Ограничение: ${esc(l)}</div>`).join("");
+}
+// ---------------------------------------------------------------- updates
+async function loadUpdates(){
+  const u = await api("/api/updates");
+  $("policy").textContent = JSON.stringify(u.policy, null, 2) + "\nR1: ни в одном сценарии NEW не хуже OLD по успешным trials\nR2: нет запрещённых скиллов и новых запретов policy\nR3: ср. токены NEW ≤ OLD × (1 + max_token_growth); неполный usage → отклонить";
+  $("candidates").innerHTML = u.candidates.map(c => `<div class="card" style="margin-bottom:8px"><b>${esc(c.name)}</b> ${esc(c.old_version)} → <b>${esc(c.version)}</b> <span class="pill warn">${esc(c.status)}</span>
+     <div class="muted">источник ${esc(c.source)} · ревизия ${esc(c.revision)} · создан ${esc(c.created_at)}</div>
+     <div class="row">trials <input id="ut_${c.name}" type="number" value="3" min="1" max="5" style="width:55px"> сценарии <input id="uc_${c.name}" placeholder="все" size="10">
+     <button class="btn" onclick="evaluate('${c.name}','${c.version}')">Проверить через eval</button></div></div>`).join("") || '<div class="muted">нет кандидатов (Маркет → Проверить сейчас при включённом автообновлении)</div>';
+  $("decisions").innerHTML = u.history.slice().reverse().map(d => `<div class="card" style="margin-bottom:8px"><b>${esc(d.name)}</b> ${esc(d.old_version)} → ${esc(d.new_version)}
+     ${d.accepted?'<span class="pill ok">принято</span>':'<span class="pill bad">отклонено</span>'} <span class="muted">${esc(d.time)}</span>
+     <div>${esc(d.reason)}</div>${(d.rules||[]).map(r=>`<div class="muted">${r.passed?"✔":"✘"} ${esc(r.rule)}: ${esc(r.detail)}</div>`).join("")}
+     <div class="row">${d.accepted?`<button class="btn sec" onclick="rollback('${d.name}')">Откатить ${esc(d.name)}</button>`:""}
+     ${d.eval_dir?`<button class="btn sec" onclick="openEval('update:${d.update_id}')">Отчёт eval</button>`:""}</div></div>`).join("") || '<div class="muted">решений пока нет</div>';
+}
+async function evaluate(n, v){
+  const cases = $("uc_"+n).value ? $("uc_"+n).value.split(",") : null;
+  const r = await api("/api/updates/evaluate", {method:"POST", body:{name:n, version:v, trials:+$("ut_"+n).value, cases}});
+  toast("запущен eval обновления: " + r.job); document.querySelector('[data-tab=evals]').click();
+}
+// ---------------------------------------------------------------- evals
+async function loadEvals(){
+  const jobs = await api("/api/jobs");
+  $("jobs").innerHTML = jobs.filter(j=>j.kind!=="run").map(j => `<div class="ev"><b>${esc(j.title)}</b> <span class="pill ${j.status==="done"?"ok":j.status==="error"?"bad":"warn"}">${esc(j.status)}</span> ${esc(j.error||"")}<br>${j.log_tail.map(esc).join("<br>")}</div>`).join("") || '<div class="muted">нет</div>';
+  const list = await api("/api/evals");
+  $("evalList").innerHTML = list.map(e => `<div class="sess" onclick="openEval('${e.name}')"><b>${esc(e.name)}</b>
+     <div class="muted">${e.totals?Object.entries(e.totals).map(([k,v])=>`${k}: ${v.passed}/${v.trials}, ~${v.avg_total_tokens??"?"} ток.`).join(" · "):(e.config.reason||"")}</div></div>`).join("") || '<div class="muted">нет прогонов</div>';
+  if(jobs.some(j=>j.status==="running" && j.kind!=="run")) setTimeout(()=>{ if($("tab-evals").classList.contains("active")) loadEvals(); }, 3000);
+}
+async function evalRun(){ const cases = $("eCases").value ? $("eCases").value.split(",") : null;
+  const r = await api("/api/evals/run", {method:"POST", body:{cases, trials:+$("eTrials").value}}); toast("eval запущен: "+r.job); loadEvals(); }
+async function openEval(name){
+  const d = await api(`/api/evals/${encodeURIComponent(name)}`); $("evalName").textContent = name;
+  const s = d.summary;
+  let html = "";
+  if(s){ html += `<table><tr><th>сценарий</th>${Object.keys(s.totals).map(l=>`<th>${esc(l)}: успешно</th><th>ош. выбора</th><th>ср. токены</th>`).join("")}</tr>` +
+    Object.entries(s.cases).map(([c,by]) => `<tr><td>${esc(c)}</td>${Object.keys(s.totals).map(l=>{const x=by[l]; return `<td>${x.passed}/${x.trials}</td><td>${x.routing_applicable?x.routing_errors:"n/a"}</td><td>${x.avg_total_tokens??"unknown"}</td>`;}).join("")}</tr>`).join("") + "</table>"; }
+  html += `<h3>Trials</h3><table><tr><th>case</th><th>ver</th><th>#</th><th>outcome</th><th>routing</th><th>tokens</th><th>MCP</th><th>error</th><th></th></tr>` +
+    d.rows.map(r => `<tr><td>${esc(r.case_id)}</td><td>${esc(r.version)}</td><td>${r.trial}</td><td>${r.outcome_pass?'<span class="pill ok">pass</span>':'<span class="pill bad">fail</span>'}<div class="muted">${esc(r.outcome_detail)}</div></td>
+      <td>${esc(r.routing_pass_or_na)}</td><td>${r.input_tokens??"?"}/${r.output_tokens??"?"}</td><td>${r.mcp_calls}</td><td>${esc((r.error||"").slice(0,60))}</td>
+      <td><button class="btn sec" onclick="trialEvents('${name}','${esc(r.events_path)}')">журнал</button></td></tr>`).join("") + "</table><div id='trialEv'></div>";
+  $("evalDetail").innerHTML = html;
+}
+async function trialEvents(name, path){
+  const ev = await api(`/api/evals/${encodeURIComponent(name)}/events?path=${encodeURIComponent(path)}`);
+  $("trialEv").innerHTML = `<h3>Журнал ${esc(path)}</h3>` + ev.map(e=>`<div class="ev ${evClass(e.type)}"><span class="t">${esc(e.type)}</span> ${esc(evText(e))}</div>`).join("");
+}
+// ---------------------------------------------------------------- settings
+async function loadSettings(){
+  const s = await api("/api/settings");
+  $("settingsText").value = JSON.stringify(s.agent, null, 2);
+  $("modelInfo").textContent = "Модель (.env):\n" + JSON.stringify(s.model, null, 2);
+  $("policyInfo").textContent = "policy.json (только чтение):\n" + JSON.stringify(s.policy, null, 2);
+}
+async function saveSettings(){
+  let body; try { body = JSON.parse($("settingsText").value); } catch(e){ return toast("JSON: "+e.message); }
+  await api("/api/settings", {method:"PUT", body}); toast("настройки сохранены в agent.json");
+}
+async function checkNews(){
+  try { const m = await api("/api/market");
+    const news = m.events.filter(e=>["market_new_skill","skill_update_found","update_decision"].includes(e.type)).slice(-3);
+    $("news").textContent = news.length ? "Маркет: " + news.map(e => e.type==="market_new_skill" ? `новый скилл ${e.data.name}` : e.type==="skill_update_found" ? `обновление ${e.data.name} ${e.data.new_version}` : `решение по ${e.data.name}: ${e.data.accepted?"принято":"отклонено"}`).join("; ") : "";
+  } catch(e){}
+}
+loadSessions(); checkNews(); setInterval(checkNews, 30000);
+</script>
+</body>
+</html>

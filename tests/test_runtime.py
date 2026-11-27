@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from agent.engine import Agent, AgentError, _parse_plan
-from agent.model import ChatModel, ScriptedModel
+from agent.model import ChatModel, ScriptedModel, load_project_env
 from agent.policy import Policy, PolicyError
 from agent.tools import execute as real_execute
 
@@ -104,7 +104,7 @@ class RuntimeCase(unittest.TestCase):
             return io.BytesIO(json.dumps({"choices": [{"message": final("hello")}]})
                               .encode("utf-8"))
 
-        with patch.dict(os.environ, {"OPENAI_TIMEOUT_SECONDS": "300"}):
+        with patch.dict(os.environ, {"OPENAI_TIMEOUT_SECONDS": "300", "OPENAI_REASONING_EFFORT": ""}):
             with patch("agent.model.urllib.request.urlopen", side_effect=fake_urlopen):
                 answer = ChatModel("http://localhost:11434/v1/", "ollama", "qwen3:4b").complete(
                     [{"role": "user", "content": "Hi"}], [])
@@ -112,6 +112,7 @@ class RuntimeCase(unittest.TestCase):
         self.assertIn("tools", captured)
         self.assertNotIn("tool_choice", captured)
         self.assertNotIn("response_format", captured)
+        self.assertNotIn("reasoning_effort", captured)
         self.assertEqual(captured["timeout"], 300)
 
     def test_planning_request_uses_json_schema_and_zero_temperature(self) -> None:
@@ -122,13 +123,110 @@ class RuntimeCase(unittest.TestCase):
             return io.BytesIO(json.dumps({"choices": [{"message": final("{}")}]})
                               .encode("utf-8"))
 
-        with patch("agent.model.urllib.request.urlopen", side_effect=fake_urlopen):
-            ChatModel().complete([{"role": "user", "content": "Plan"}], [], planning=True)
+        with patch.dict(os.environ, {"OPENAI_REASONING_EFFORT": ""}):
+            with patch("agent.model.urllib.request.urlopen", side_effect=fake_urlopen):
+                ChatModel(model="qwen3:4b").complete(
+                    [{"role": "user", "content": "Plan"}], [], planning=True)
         self.assertEqual(captured["response_format"]["type"], "json_schema")
         schema = captured["response_format"]["json_schema"]["schema"]
         self.assertIn("steps", schema["required"])
         self.assertIn("verification", schema["properties"]["steps"]["items"]["required"])
         self.assertEqual(captured["temperature"], 0)
+
+    def test_terra_max_request_uses_reasoning_effort_without_temperature(self) -> None:
+        captured = {}
+
+        def fake_urlopen(request, timeout):
+            captured.update(json.loads(request.data))
+            captured["url"] = request.full_url
+            return io.BytesIO(json.dumps({"output": [{"type": "message", "content": [
+                {"type": "output_text", "text": "{}"}]}]})
+                              .encode("utf-8"))
+
+        with patch.dict(os.environ, {"OPENAI_REASONING_EFFORT": "max"}):
+            with patch("agent.model.urllib.request.urlopen", side_effect=fake_urlopen):
+                ChatModel("https://axo-buffet.inotsleep.com/v1", "test-only-key",
+                          "gpt-5.6-terra").complete(
+                              [{"role": "user", "content": "Plan"}], [], planning=True)
+        self.assertEqual(captured["model"], "gpt-5.6-terra")
+        self.assertEqual(captured["reasoning"]["effort"], "max")
+        self.assertNotIn("temperature", captured)
+        self.assertEqual(captured["url"],
+                         "https://axo-buffet.inotsleep.com/v1/responses")
+
+    def test_responses_tool_round_trip_preserves_reasoning_and_call(self) -> None:
+        captured = []
+        reasoning = {"type": "reasoning", "id": "rs_1", "encrypted_content": "opaque",
+                     "summary": []}
+        function_call = {"type": "function_call", "call_id": "call_1",
+                         "name": "read_file", "arguments": '{"path":"order.py"}'}
+
+        def fake_urlopen(request, timeout):
+            captured.append(json.loads(request.data))
+            output = [reasoning, function_call] if len(captured) == 1 else [
+                {"type": "message", "content": [
+                    {"type": "output_text", "text": "Done"}]}]
+            return io.BytesIO(json.dumps({"output": output}).encode("utf-8"))
+
+        with patch.dict(os.environ, {"OPENAI_REASONING_EFFORT": "xhigh"}):
+            with patch("agent.model.urllib.request.urlopen", side_effect=fake_urlopen):
+                model = ChatModel(model="gpt-5.6-terra")
+                first = model.complete([{"role": "user", "content": "Read file"}], [
+                    {"type": "function", "function": {"name": "read_file",
+                     "description": "Read a file", "parameters": {"type": "object"}}}])
+                second = model.complete([
+                    {"role": "user", "content": "Read file"}, first,
+                    {"role": "tool", "tool_call_id": "call_1", "content": "file content"}], [])
+        self.assertEqual(first["tool_calls"][0]["id"], "call_1")
+        self.assertEqual(captured[1]["input"][1:3], [reasoning, function_call])
+        self.assertEqual(captured[1]["input"][3], {
+            "type": "function_call_output", "call_id": "call_1", "output": "file content"})
+        self.assertEqual(second["content"], "Done")
+
+    def test_reasoning_effort_comes_only_from_env(self) -> None:
+        # HW2: the gateway rejects "max", so there is no hidden default any more.
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(ChatModel(model="gpt-5.6-terra").reasoning_effort)
+            self.assertIsNone(ChatModel(model="qwen3:4b").reasoning_effort)
+
+    def test_project_env_overrides_stale_exports_without_printing_key(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".env").write_text(
+                "OPENAI_BASE_URL=https://example.invalid/v1\n"
+                "OPENAI_API_KEY=test-only-key\n"
+                "OPENAI_MODEL=gpt-5.6-terra\n"
+                "OPENAI_REASONING_EFFORT=max\n", encoding="utf-8")
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "ollama",
+                                      "OPENAI_MODEL": "qwen3:4b"}):
+                load_project_env(root)
+                configured = ChatModel()
+                self.assertEqual(configured.base_url, "https://example.invalid/v1")
+                self.assertEqual(configured.api_key, "test-only-key")
+                self.assertEqual(configured.model, "gpt-5.6-terra")
+                self.assertEqual(configured.reasoning_effort, "max")
+
+    def test_demo_env_pointer_reads_original_without_copying_secret(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "original"
+            original.mkdir()
+            (original / ".env").write_text("OPENAI_API_KEY=test-only-key\n",
+                                           encoding="utf-8")
+            demo = root / "demo"
+            demo.mkdir()
+            (demo / ".env-source").write_text(str(original / ".env") + "\n",
+                                              encoding="utf-8")
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "ollama"}):
+                load_project_env(demo)
+                self.assertEqual(os.environ["OPENAI_API_KEY"], "test-only-key")
+            self.assertFalse((demo / ".env").exists())
+
+    def test_placeholder_key_is_rejected_before_network_request(self) -> None:
+        with patch("agent.model.urllib.request.urlopen") as urlopen:
+            with self.assertRaisesRegex(ValueError, "set a new OPENAI_API_KEY"):
+                ChatModel(api_key="PASTE_NEW_KEY_HERE").complete([], [])
+        urlopen.assert_not_called()
 
     def test_compact_planning_request_uses_flat_schema(self) -> None:
         captured = {}

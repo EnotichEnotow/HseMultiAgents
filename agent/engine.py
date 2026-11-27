@@ -1,4 +1,14 @@
-"""Agent loop, approvals, crash recovery, budgets and task scheduler."""
+"""Agent loop, approvals, crash recovery, budgets and task scheduler.
+
+HW2 additions (the HW1 behaviour is unchanged when ``plan=True``):
+
+* ``plan=False`` starts a *direct* run: no Plan Mode and no task list; the model
+  works with all offered tools until it answers with text.
+* ``extras`` adds external tools (skills, MCP, market). They go through the same
+  queue, budget, approval and crash-recovery path as the built-in tools.
+* ``on_event`` receives structured events (journal, terminal, web UI).
+* API token usage is accumulated per run in ``state["usage"]``.
+"""
 
 from __future__ import annotations
 
@@ -9,9 +19,13 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from .policy import Policy
+from . import usage as usage_mod
+from .policy import Policy, PolicyError
 from .storage import Store
 from .tools import SIDE_EFFECTS, SPECS, check, definitions, execute, validate
+
+DEFAULT_SYSTEM = ("You are a coding agent. Use only offered tools. "
+                  "The runtime enforces policy and verifies your work. Never edit tests unless explicitly allowed.")
 
 
 class AgentError(RuntimeError):
@@ -56,7 +70,8 @@ def _result(payload: dict[str, Any], room: int) -> str:
         preview = preview[:-1]
 
 
-def _parse_plan(text: str) -> dict[str, Any]:
+def _parse_plan(text: str, known: set[str] | None = None) -> dict[str, Any]:
+    known = set(SPECS) if known is None else known
     plan = json.loads(text.strip())
     if not isinstance(plan, dict):
         raise ValueError("plan must be a JSON object")
@@ -100,7 +115,7 @@ def _parse_plan(text: str) -> dict[str, Any]:
         normalized_tools = []
         for item in tools:
             name = item if isinstance(item, str) else item.get("name") if isinstance(item, dict) else None
-            if not isinstance(name, str) or name not in SPECS:
+            if not isinstance(name, str) or name not in known:
                 raise ValueError(f"task {ident}: tools must list known names such as {required_tool}")
             if name not in normalized_tools:
                 normalized_tools.append(name)
@@ -168,23 +183,53 @@ def _parse_compact_plan(text: str) -> dict[str, Any]:
 
 class Agent:
     def __init__(self, workspace: Path, policy_file: Path, store_file: Path,
-                 model: Any, *, after_tool: Callable[[dict[str, Any]], None] | None = None):
+                 model: Any, *, after_tool: Callable[[dict[str, Any]], None] | None = None,
+                 extras: Any = None,
+                 on_event: Callable[[dict[str, Any], str, dict[str, Any]], None] | None = None,
+                 verbose: bool = True):
         self.policy = Policy(workspace, policy_file)
         self.store = Store(store_file)
         self.model = model
         self.after_tool = after_tool
+        self.extras = extras
+        self.on_event = on_event
+        self.verbose = verbose
 
-    def start(self, request: str, *, mode: str = "auto") -> dict[str, Any]:
+    # ----------------------------------------------------------------- helpers
+    def _print(self, *args: Any, **kwargs: Any) -> None:
+        if self.verbose:
+            print(*args, **kwargs)
+
+    def _emit(self, state: dict[str, Any], kind: str, data: dict[str, Any]) -> None:
+        if self.on_event is not None:
+            self.on_event(state, kind, data)
+
+    def _is_extra(self, name: Any) -> bool:
+        return self.extras is not None and isinstance(name, str) and self.extras.has(name)
+
+    def _is_side(self, name: Any) -> bool:
+        if self._is_extra(name):
+            return self.extras.is_side_effect(name)
+        return name in SIDE_EFFECTS
+
+    def _known_tools(self) -> set[str]:
+        names = set(SPECS)
+        if self.extras is not None:
+            names |= {item["function"]["name"] for item in self.extras.definitions(planning=False)}
+        return names
+
+    def start(self, request: str, *, mode: str = "auto", plan: bool = True,
+              session_id: str | None = None, history: list[dict[str, Any]] | None = None,
+              system_prompt: str | None = None,
+              extra_state: dict[str, Any] | None = None,
+              run_id: str | None = None) -> dict[str, Any]:
         if mode not in {"safe", "auto"}:
             raise ValueError("mode must be safe or auto")
-        state: dict[str, Any] = {
-            "id": uuid.uuid4().hex, "request": request, "mode": mode,
-            "phase": "planning", "plan": None, "plan_decision": None,
-            "tasks": [], "calls": {}, "pending": [],
-            "messages": [
-                {"role": "system", "content": "You are a coding agent. Use only offered tools. "
-                 "The runtime enforces policy and verifies your work. Never edit tests unless explicitly allowed."},
-                {"role": "user", "content": request},
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt or DEFAULT_SYSTEM}]
+        messages.extend(history or [])
+        messages.append({"role": "user", "content": request})
+        if plan:
+            messages.append(
                 {"role": "system", "content": "PLAN MODE: you may inspect using list_files and read_file. "
                  "Do not write files, delete files or run Bash before plan approval. "
                  "When ready, return ONLY one valid JSON object; no Markdown or explanation. "
@@ -193,8 +238,14 @@ class Agent:
                  "Dependencies must name earlier step IDs. A read_files path must be a file, not '.'. "
                  "Use exact tool names as strings, and pair read_files with read_file, "
                  "file_changed with write_file, file_deleted with delete_file, "
-                 "tests_pass with bash. Example: " + PLAN_EXAMPLE},
-            ],
+                 "tests_pass with bash. Example: " + PLAN_EXAMPLE})
+        state: dict[str, Any] = {
+            "id": run_id or uuid.uuid4().hex, "request": request, "mode": mode,
+            "session_id": session_id, "direct": not plan,
+            "phase": "planning" if plan else "executing", "plan": None, "plan_decision": None,
+            "tasks": [], "calls": {}, "pending": [],
+            "messages": messages,
+            "usage": usage_mod.empty_total(),
             "limits": {key: self.policy.limits[key] for key in
                        ("model_requests", "tool_calls", "side_effects", "tool_output_bytes")},
             "used": {"model_requests": 0, "tool_calls": 0, "side_effects": 0, "tool_output_bytes": 0},
@@ -202,8 +253,14 @@ class Agent:
             "compact_plan_feedback": None,
             "final": None, "error": None,
         }
+        if extra_state:
+            state.update(extra_state)
         self.store.save(state)
-        print(f"run_id: {state['id']} (saved; starting Plan Mode)", flush=True)
+        self._emit(state, "run_started", {"request": request, "mode": mode, "plan_mode": plan,
+                                          **({"skill_versions": state["skill_versions"]}
+                                             if "skill_versions" in state else {})})
+        self._print(f"run_id: {state['id']} (saved; {'starting Plan Mode' if plan else 'direct execution'})",
+                    flush=True)
         return self.drive(state["id"])
 
     def _save(self, state: dict[str, Any]) -> None:
@@ -263,7 +320,7 @@ class Agent:
                         pass
                     else:
                         args["content"] = candidate
-                        print("[executing] repaired double-escaped Python newlines in JSON tool request",
+                        self._print("[executing] repaired double-escaped Python newlines in JSON tool request",
                               flush=True)
         try:
             validate(name, args)
@@ -311,6 +368,8 @@ class Agent:
         state["phase"] = "budget_exhausted"
         state["error"] = f"{name} budget exhausted"
         self._save(state)
+        self._emit(state, "budget_exhausted", {"limit": name, "used": dict(state["used"]),
+                                               "limits": dict(state["limits"])})
 
     @staticmethod
     def _planning_messages(state: dict[str, Any]) -> list[dict[str, Any]]:
@@ -358,27 +417,47 @@ class Agent:
         planning = state["phase"] == "planning"
         compact_plan = (planning and state.get("plan_failures", 0) >= 1 and
                         _can_compact_plan(state["request"]))
-        print(f"[{state['phase']}] waiting for model request {state['used']['model_requests']}...", flush=True)
+        self._print(f"[{state['phase']}] waiting for model request {state['used']['model_requests']}...", flush=True)
         offered = definitions(planning=planning)
+        if self.extras is not None:
+            offered = offered + self.extras.definitions(planning=planning)
         if compact_plan:
             offered = []
         if not planning:
             task = self._current_task(state)
             if task is not None:
                 offered = [item for item in offered if item["function"]["name"] in task["tools"]]
+        messages = (self._compact_plan_messages(state) if compact_plan else
+                    self._planning_messages(state) if planning else state["messages"])
+        estimate = usage_mod.estimate_tokens(messages, offered)
+        self._emit(state, "model_request", {
+            "number": state["used"]["model_requests"], "messages": len(messages),
+            "tools": [item["function"]["name"] for item in offered],
+            "estimated_input_tokens": estimate})
         try:
-            messages = (self._compact_plan_messages(state) if compact_plan else
-                        self._planning_messages(state) if planning else state["messages"])
             answer = self.model.complete(messages, offered, planning=planning,
                                          compact_plan=compact_plan)
         except Exception as exc:
             state["error"] = f"model request failed: {exc}"
+            usage_mod.add(state.setdefault("usage", usage_mod.empty_total()),
+                          usage_mod.normalize(None), estimate)
             self._save(state)
+            self._emit(state, "model_error", {"error": str(exc)[:1000]})
             return
         if not isinstance(answer, dict):
             state["error"] = "invalid model response"
             self._save(state)
+            self._emit(state, "model_error", {"error": "invalid model response"})
             return
+        answer = dict(answer)
+        used = usage_mod.normalize(answer.pop("_usage", None))
+        usage_mod.add(state.setdefault("usage", usage_mod.empty_total()), used, estimate)
+        self._emit(state, "model_response", {
+            "usage": used,
+            "tool_calls": [((c.get("function") or {}).get("name") if isinstance(c, dict) else None)
+                           for c in (answer.get("tool_calls") or [])
+                           if isinstance(answer.get("tool_calls"), list)],
+            "content": (answer.get("content") or "")[:2000] if isinstance(answer.get("content"), str) else None})
         calls = answer.get("tool_calls") or []
         if not isinstance(calls, list):
             state["error"] = "invalid tool_calls response"
@@ -388,10 +467,12 @@ class Agent:
             recovered = self._text_tool_call(state, answer.get("content"))
             if recovered is not None:
                 calls = [recovered]
-                print(f"[executing] accepted JSON tool request: {recovered['function']['name']}",
+                self._print(f"[executing] accepted JSON tool request: {recovered['function']['name']}",
                       flush=True)
         state["messages"].append({"role": "assistant", "content": answer.get("content"),
-                                  **({"tool_calls": calls} if calls and not compact_plan else {})})
+                                  **({"tool_calls": calls} if calls and not compact_plan else {}),
+                                  **({"response_output": answer["response_output"]}
+                                     if "response_output" in answer else {})})
         if calls and compact_plan:
             state["plan_failures"] = state.get("plan_failures", 0) + 1
             state["compact_plan_feedback"] = "Compact plan must be JSON text, not tool calls."
@@ -405,8 +486,10 @@ class Agent:
             self._queue(state, calls)
         elif planning:
             try:
-                parser = _parse_compact_plan if compact_plan else _parse_plan
-                candidate = parser(answer.get("content") or "")
+                if compact_plan:
+                    candidate = _parse_compact_plan(answer.get("content") or "")
+                else:
+                    candidate = _parse_plan(answer.get("content") or "", self._known_tools())
                 self._validate_plan_context(candidate, state["request"])
                 state["plan"] = candidate
             except (ValueError, TypeError) as exc:
@@ -418,11 +501,11 @@ class Agent:
                                           ("Return the seven compact fields as JSON." if compact_plan else
                                            "Return one complete JSON object matching the system example.")})
                 self._save(state)
-                print(f"[planning] model plan needs correction: {exc}", flush=True)
+                self._print(f"[planning] model plan needs correction: {exc}", flush=True)
                 return
             state["phase"] = "waiting_plan_approval"
             self._save(state)
-            print("[planning] plan is ready for approval", flush=True)
+            self._print("[planning] plan is ready for approval", flush=True)
         else:
             task = self._current_task(state)
             if task is None:
@@ -470,7 +553,7 @@ class Agent:
             self._stop_budget(state, "tool_calls batch")
             return
         side_count = sum(1 for raw in calls if isinstance(raw, dict) and
-                         (raw.get("function") or {}).get("name") in SIDE_EFFECTS and
+                         self._is_side((raw.get("function") or {}).get("name")) and
                          raw.get("id") not in state["calls"])
         if state["used"]["side_effects"] + side_count > state["limits"]["side_effects"]:
             self._stop_budget(state, "side_effects batch")
@@ -511,8 +594,15 @@ class Agent:
             }
             state["pending"].append(ident)
         self._save(state)
+        for raw in calls:
+            call = state["calls"].get(raw["id"])
+            if call is not None and call["status"] == "queued":
+                self._emit(state, "tool_call", {"tool_call_id": call["id"], "name": call["name"],
+                                                "args": call["args"],
+                                                "side_effect": bool(self._is_side(call["name"]))})
 
-    def _complete(self, state: dict[str, Any], call: dict[str, Any], payload: dict[str, Any]) -> None:
+    def _complete(self, state: dict[str, Any], call: dict[str, Any], payload: dict[str, Any],
+                  *, event: str | None = None) -> None:
         content = _result(payload, self._room(state))
         state["used"]["tool_output_bytes"] += len(content.encode("utf-8"))
         call["result"] = content
@@ -522,23 +612,40 @@ class Agent:
         state["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": content})
         state["pending"].pop(0)
         self._save(state)
+        kind = event or ("tool_result" if payload.get("ok") else "tool_error")
+        data_hash = hashlib.sha256(json.dumps(payload.get("data"), ensure_ascii=False,
+                                              sort_keys=True, default=str).encode("utf-8")).hexdigest()
+        self._emit(state, kind, {
+            "tool_call_id": call["id"], "name": call["name"], "args": call["args"],
+            "ok": bool(payload.get("ok")),
+            **({"error": str(payload.get("error"))[:1000]} if not payload.get("ok") else {}),
+            "result_preview": content[:600], "bytes": len(content.encode("utf-8")),
+            "truncated": '"truncated":true' in content, "result_hash": data_hash})
 
     def _run_call(self, state: dict[str, Any], call: dict[str, Any]) -> None:
         name, args = call["name"], call["args"]
         if self._room(state) < 50:
             self._stop_budget(state, "tool_output_bytes")
             return
+        extra = self._is_extra(name)
         try:
-            validate(name, args)
-            check(self.policy, name, args, planning=state["phase"] == "planning")
-            if state["phase"] == "executing":
+            if extra:
+                self.extras.check(name, args, planning=state["phase"] == "planning")
+            else:
+                validate(name, args)
+                check(self.policy, name, args, planning=state["phase"] == "planning")
+            if state["phase"] == "executing" and not state.get("direct"):
                 task = self._current_task(state)
                 if task is None or name not in task["tools"]:
                     raise ValueError("tool is not declared for the current task")
+        except PolicyError as exc:
+            self._complete(state, call, {"ok": False, "error": f"denied by policy: {exc}"},
+                           event="policy_denied")
+            return
         except (ValueError, TypeError) as exc:
             self._complete(state, call, {"ok": False, "error": str(exc)})
             return
-        side = name in SIDE_EFFECTS
+        side = self._is_side(name)
         if side and state["used"]["side_effects"] >= state["limits"]["side_effects"]:
             self._stop_budget(state, "side_effects")
             return
@@ -551,8 +658,14 @@ class Agent:
             call["status"] = "started"
             self._save(state)
         try:
-            data = execute(self.policy, name, args, output_room=max(0, self._room(state) - 150))
+            room = max(0, self._room(state) - 150)
+            if extra:
+                data = self.extras.execute(name, args, state=state, output_room=room)
+            else:
+                data = execute(self.policy, name, args, output_room=room)
             payload = {"ok": True, "data": data}
+        except PolicyError as exc:
+            payload = {"ok": False, "error": f"denied by policy: {exc}"}
         except Exception as exc:
             payload = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         if self.after_tool:
@@ -575,12 +688,17 @@ class Agent:
                 state["phase"] = "uncertain"
                 self._save(state)
                 return
-            side = call["name"] in SIDE_EFFECTS
-            needs_approval = side and (state["mode"] == "safe" or call["name"] == "delete_file")
+            if self._is_extra(call["name"]):
+                needs_approval = self.extras.needs_approval(call["name"], state["mode"])
+            else:
+                side = call["name"] in SIDE_EFFECTS
+                needs_approval = side and (state["mode"] == "safe" or call["name"] == "delete_file")
             if needs_approval and call["status"] != "approved":
                 call["status"] = "waiting_approval"
                 state["phase"] = "waiting_action_approval"
                 self._save(state)
+                self._emit(state, "approval_requested", {"tool_call_id": call["id"],
+                                                         "name": call["name"], "args": call["args"]})
                 return
             self._run_call(state, call)
 
@@ -634,13 +752,35 @@ class Agent:
                         return {"tool_call_id": c["id"], "exit_code": 0}
         return None
 
-    @staticmethod
-    def _checklist(state: dict[str, Any]) -> None:
+    def _checklist(self, state: dict[str, Any]) -> None:
         for task in state["tasks"]:
             marker = "x" if task["status"] == "completed" else " "
-            print(f"[{marker}] {task['id']} - {task['description']}")
+            self._print(f"[{marker}] {task['id']} - {task['description']}")
 
     def drive(self, run_id: str) -> dict[str, Any]:
+        state = self._drive(run_id)
+        self._terminal_event(state)
+        return state
+
+    def _terminal_event(self, state: dict[str, Any]) -> None:
+        """Emit run_finished / run_failed once per terminal phase."""
+        phase = state["phase"]
+        marker = phase + "|" + str(state.get("error"))
+        if state.get("_terminal_marker") == marker:
+            return
+        if phase == "completed":
+            kind = "run_finished"
+        elif phase in {"failed", "budget_exhausted", "plan_rejected"} or state.get("error"):
+            kind = "run_failed"
+        else:
+            return
+        state["_terminal_marker"] = marker
+        self._save(state)
+        self._emit(state, kind, {"phase": phase, "final": state.get("final"),
+                                 "error": state.get("error"), "used": dict(state["used"]),
+                                 "usage": dict(state.get("usage") or usage_mod.empty_total())})
+
+    def _drive(self, run_id: str) -> dict[str, Any]:
         state = self.store.load(run_id)
         if any(c["status"] == "started" for c in state["calls"].values()):
             state["phase"] = "uncertain"
@@ -658,7 +798,7 @@ class Agent:
                 return state
             if state["pending"]:
                 continue
-            if state["phase"] == "executing":
+            if state["phase"] == "executing" and not state.get("direct"):
                 task = self._current_task(state)
                 if task is None:
                     state["phase"] = "completed"
@@ -735,6 +875,8 @@ class Agent:
         call = state["calls"][state["pending"][0]]
         call["decision"] = "approved" if approved else "rejected"
         state["phase"] = "executing"
+        self._emit(state, "approval_granted" if approved else "approval_rejected",
+                   {"tool_call_id": call["id"], "name": call["name"], "reason": reason.strip()[:1000]})
         if approved:
             call["status"] = "approved"
             self._save(state)
@@ -743,7 +885,7 @@ class Agent:
             error = "Action rejected by user"
             if detail:
                 error += f": {detail}"
-            self._complete(state, call, {"ok": False, "error": error})
+            self._complete(state, call, {"ok": False, "error": error}, event="tool_rejected")
         return self.drive(run_id)
 
     def resolve_uncertain(self, run_id: str, decision: str) -> dict[str, Any]:

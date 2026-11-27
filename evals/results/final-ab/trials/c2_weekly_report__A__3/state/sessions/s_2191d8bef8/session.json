@@ -1,0 +1,23 @@
+{
+  "id": "s_2191d8bef8",
+  "created": "2026-11-26T19:03:48+03:00",
+  "mode": "auto",
+  "skills_enabled": false,
+  "mcp_enabled": true,
+  "title": "",
+  "runs": [
+    "b4b57992466d496185621024a6777653"
+  ],
+  "history": [
+    {
+      "role": "user",
+      "content": "Подготовь недельную сводку по трекеру из tracker/tasks.json в стандартном формате команды и сохрани её в out/report.md."
+    },
+    {
+      "role": "assistant",
+      "content": "Готово: недельная сводка сохранена в `out/report.md`.\n[действия агента: write_file(out/report.md)]"
+    }
+  ],
+  "current_run": null,
+  "pending_request": null
+}

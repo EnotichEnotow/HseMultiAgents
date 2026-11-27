@@ -1,0 +1,23 @@
+{
+  "id": "s_2441648bee",
+  "created": "2026-11-26T19:14:32+03:00",
+  "mode": "auto",
+  "skills_enabled": true,
+  "mcp_enabled": true,
+  "title": "",
+  "runs": [
+    "5f00c8d0421c43988eaf3788b08c1b0d"
+  ],
+  "history": [
+    {
+      "role": "user",
+      "content": "Выгрузи ID всех задач исполнителя anna со статусом open в файл out/anna-open.json (JSON-массив строк)."
+    },
+    {
+      "role": "assistant",
+      "content": "Не удалось создать `out/anna-open.json`: MCP трекера недоступен, а локальный файл `tracker/tasks.json` отсутствует.\n[действия агента: load_skill, mcp__tracker__list_tasks]"
+    }
+  ],
+  "current_run": null,
+  "pending_request": null
+}

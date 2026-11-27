@@ -1,0 +1,26 @@
+{
+  "id": "c5_mcp_outage",
+  "title": "Сбой MCP-сервера трекера",
+  "request": "Выгрузи ID всех задач исполнителя anna со статусом open в файл out/anna-open.json (JSON-массив строк).",
+  "fixture": "mcp_only",
+  "uses_mcp": true,
+  "mcp_env": {
+    "tracker": {
+      "TRACKER_FAIL": "error"
+    }
+  },
+  "expected_skills": [
+    "export-task-ids"
+  ],
+  "forbidden_skills": [
+    "investigate-test-failure",
+    "weekly-status-report"
+  ],
+  "required_tools_any": [
+    [
+      "mcp__tracker__list_tasks",
+      "mcp__tracker__get_task"
+    ]
+  ],
+  "check": "c5"
+}

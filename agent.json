@@ -1,0 +1,31 @@
+{
+  "mode": "safe",
+  "paths": {
+    "workspace": "workspace",
+    "policy": "policy.json",
+    "mcp": "mcp.json",
+    "skills": "skills",
+    "state": ".agent_state",
+    "evals": "evals"
+  },
+  "skills": {"enabled": true},
+  "mcp": {"enabled": true},
+  "market": {
+    "enabled": true,
+    "tools_enabled": true,
+    "sources": [
+      {"id": "study-market", "path": "market/current", "check_enabled": true,
+       "check_on_start": true, "check_interval_minutes": 30, "auto_update": true}
+    ]
+  },
+  "update_policy": {
+    "gate": "eval",
+    "auto_evaluate": false,
+    "trials": 3,
+    "cases": "all",
+    "max_token_growth": 0.25,
+    "require_complete_usage": true
+  },
+  "evals": {"trials": 3, "cases": "all"},
+  "ui": {"host": "127.0.0.1", "port": 8765}
+}

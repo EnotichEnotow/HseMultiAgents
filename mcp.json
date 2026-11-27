@@ -1,0 +1,73 @@
+{
+  "servers": {
+    "tracker": {
+      "enabled": true,
+      "command": "python3",
+      "args": [
+        "{project}/mcp_servers/tracker_server.py",
+        "--data",
+        "{tracker_data}"
+      ],
+      "cwd": "{project}/tracker_service",
+      "env_allow": [],
+      "env": {},
+      "timeout_seconds": 15,
+      "connect_timeout_seconds": 30,
+      "tools": {
+        "allow": [
+          "list_tasks",
+          "get_task",
+          "add_comment"
+        ],
+        "deny": []
+      },
+      "side_effect_tools": [
+        "add_comment"
+      ]
+    },
+    "clock": {
+      "enabled": false,
+      "command": "python3",
+      "args": [
+        "{project}/mcp_servers/clock_server.py"
+      ],
+      "cwd": "{project}",
+      "env": {
+        "CLOCK_FIXED": "2026-11-20T10:00:00+03:00"
+      },
+      "timeout_seconds": 5,
+      "tools": {
+        "allow": [
+          "now",
+          "days_until"
+        ],
+        "deny": [
+          "reset_clock"
+        ]
+      },
+      "side_effect_tools": [
+        "reset_clock"
+      ]
+    },
+    "time": {
+      "enabled": false,
+      "command": "python3",
+      "args": [
+        "-m",
+        "mcp_server_time",
+        "--local-timezone=Europe/Moscow"
+      ],
+      "cwd": "{project}",
+      "timeout_seconds": 20,
+      "connect_timeout_seconds": 40,
+      "tools": {
+        "allow": [
+          "get_current_time",
+          "convert_time"
+        ],
+        "deny": []
+      },
+      "side_effect_tools": []
+    }
+  }
+}

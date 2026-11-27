@@ -1,0 +1,24 @@
+{
+  "id": "c3_no_skill_counts",
+  "title": "Подсчёт без подходящего скилла",
+  "request": "Посчитай по tracker/tasks.json, сколько задач у каждого исполнителя, и сохрани в out/assignees.json JSON-объект вида {\"исполнитель\": число}.",
+  "fixture": "local",
+  "uses_mcp": false,
+  "mcp_env": {},
+  "expected_skills": [],
+  "forbidden_skills": [
+    "investigate-test-failure",
+    "export-task-ids",
+    "weekly-status-report"
+  ],
+  "required_tools_any": [
+    [
+      "read_file",
+      "mcp__tracker__list_tasks"
+    ],
+    [
+      "write_file"
+    ]
+  ],
+  "check": "c3"
+}

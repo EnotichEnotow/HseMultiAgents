@@ -1,0 +1,51 @@
+{
+  "skills": {
+    "export-task-ids": {
+      "version": "1.0.0",
+      "source": "study-market",
+      "revision": "r1",
+      "sha256": "bf65b8dd7bdfef2d9b771ee3804701af2e3fc74f4410ce4ef0909b6bbf42879e",
+      "installed_at": "2026-11-26T19:07:49+03:00",
+      "history": [
+        {
+          "version": "1.0.0",
+          "time": "2026-11-26T19:07:49+03:00",
+          "reason": "initial install"
+        }
+      ]
+    },
+    "weekly-status-report": {
+      "version": "1.1.0",
+      "source": "study-market",
+      "revision": "r2",
+      "sha256": "046c1cee1ef73e48fd9b59a300c464aae759e1e7b861e50b03e22121f05bc1cf",
+      "installed_at": "2026-11-26T19:15:06+03:00",
+      "history": [
+        {
+          "version": "1.0.0",
+          "time": "2026-11-26T19:07:49+03:00",
+          "reason": "initial install"
+        },
+        {
+          "version": "1.1.0",
+          "time": "2026-11-26T19:15:06+03:00",
+          "reason": "accepted by update eval weekly-status-report-1.1.0-3efed6"
+        }
+      ]
+    },
+    "investigate-test-failure": {
+      "version": "1.0.0",
+      "source": "study-market",
+      "revision": "r1",
+      "sha256": "4154e6224a91e334384c84dabc1ccfcf219ef0fff8c46e320375572007af01cf",
+      "installed_at": "2026-11-26T19:07:49+03:00",
+      "history": [
+        {
+          "version": "1.0.0",
+          "time": "2026-11-26T19:07:49+03:00",
+          "reason": "initial install"
+        }
+      ]
+    }
+  }
+}

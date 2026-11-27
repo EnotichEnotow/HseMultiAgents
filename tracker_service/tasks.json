@@ -1,0 +1,15 @@
+{
+  "today": "2026-11-20",
+  "tasks": [
+    {"id": "T1", "title": "Сдать ДЗ по мультиагентам", "status": "open", "priority": "high", "assignee": "anna", "due": "2026-11-18", "tags": ["hw"]},
+    {"id": "T2", "title": "Прочитать главу про RAG", "status": "closed", "priority": "medium", "assignee": "anna", "due": "2026-11-10", "tags": ["reading"]},
+    {"id": "T3", "title": "Подготовить слайды к семинару", "status": "in_progress", "priority": "high", "assignee": "boris", "due": "2026-11-25", "tags": ["seminar"]},
+    {"id": "T4", "title": "Разобрать замечания к курсовой", "status": "open", "priority": "low", "assignee": "boris", "due": "2026-11-19", "tags": ["coursework"]},
+    {"id": "T5", "title": "Написать eval-сценарии", "status": "open", "priority": "medium", "assignee": "anna", "due": "2026-11-28", "tags": ["hw", "evals"]},
+    {"id": "T6", "title": "Защитить лабораторную по ОС", "status": "closed", "priority": "high", "assignee": "vera", "due": "2026-11-15", "tags": ["lab"]},
+    {"id": "T7", "title": "Собрать датасет для проекта", "status": "open", "priority": "high", "assignee": "vera", "due": "2026-11-21", "tags": ["project"]},
+    {"id": "T8", "title": "Исправить тесты в проекте", "status": "in_progress", "priority": "low", "assignee": "anna", "due": "2026-11-17", "tags": ["project"]},
+    {"id": "T9", "title": "Записаться на консультацию", "status": "open", "priority": "medium", "assignee": "gleb", "due": "2026-12-01", "tags": ["admin"]},
+    {"id": "T10", "title": "Сдать конспект лекции", "status": "closed", "priority": "medium", "assignee": "boris", "due": "2026-11-12", "tags": ["notes"]}
+  ]
+}

@@ -3,14 +3,26 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "homework1-coding-agent"
-version = "0.1.0"
-description = "A small recoverable coding agent with tool calling"
-requires-python = ">=3.11"
-dependencies = []
+name = "homework2-skills-mcp-agent"
+version = "2.0.0"
+description = "Study-tracker agent: own runtime + skills, MCP, journal, doctor, evals, market, web UI"
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6.0",            # SKILL.md frontmatter
+  "mcp>=1.9",            # official SDK, used by our tracker MCP server
+  "fastapi>=0.110",         # web UI (level 10)
+  "uvicorn>=0.27",
+  "httpx>=0.27",            # FastAPI TestClient in tests
+]
+
+[project.optional-dependencies]
+time = ["mcp-server-time>=2025.1"]   # ready-made MCP server for the compatibility demo
 
 [project.scripts]
 homework-agent = "agent.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["agent*"]
+include = ["agent*", "evals*"]
+
+[tool.setuptools.package-data]
+"agent.web" = ["static/*"]

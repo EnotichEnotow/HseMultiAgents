@@ -1,0 +1,25 @@
+{
+  "id": "c2_weekly_report",
+  "title": "Недельная сводка из локального файла",
+  "request": "Подготовь недельную сводку по трекеру из tracker/tasks.json в стандартном формате команды и сохрани её в out/report.md.",
+  "fixture": "local",
+  "uses_mcp": false,
+  "mcp_env": {},
+  "expected_skills": [
+    "weekly-status-report"
+  ],
+  "forbidden_skills": [
+    "investigate-test-failure",
+    "export-task-ids"
+  ],
+  "required_tools_any": [
+    [
+      "read_file",
+      "mcp__tracker__list_tasks"
+    ],
+    [
+      "write_file"
+    ]
+  ],
+  "check": "c2"
+}

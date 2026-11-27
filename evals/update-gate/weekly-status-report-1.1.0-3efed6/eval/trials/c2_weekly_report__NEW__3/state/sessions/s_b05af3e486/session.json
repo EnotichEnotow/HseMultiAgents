@@ -1,0 +1,23 @@
+{
+  "id": "s_b05af3e486",
+  "created": "2026-11-26T19:11:17+03:00",
+  "mode": "auto",
+  "skills_enabled": true,
+  "mcp_enabled": true,
+  "title": "",
+  "runs": [
+    "e8f07f5641a24d13a7e23c7db83fd91c"
+  ],
+  "history": [
+    {
+      "role": "user",
+      "content": "Подготовь недельную сводку по трекеру из tracker/tasks.json в стандартном формате команды и сохрани её в out/report.md."
+    },
+    {
+      "role": "assistant",
+      "content": "Сводка сохранена в `out/report.md`.\n\nИтоги: open — 5, in_progress — 2, closed — 3. Просрочены T1, T4 и T8. Проблем данных нет.\n[действия агента: load_skill, write_file(out/report.md)]"
+    }
+  ],
+  "current_run": null,
+  "pending_request": null
+}

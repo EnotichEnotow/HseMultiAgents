@@ -4,3 +4,18 @@
 __pycache__/
 *.pyc
 .env
+skills/.staging/
+skills/skills_state.json
+market/.current.tmp/
+_transfer/
+demo_cli.cmd
+run_ui.cmd
+
+# личные материалы для защиты (не для сдачи)
+docs/THEORY.md
+docs/DEMO.md
+SPEC.md
+
+# результаты ручных запусков агента
+workspace/out/*
+!workspace/out/.gitkeep

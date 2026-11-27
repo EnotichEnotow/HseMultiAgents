@@ -21,6 +21,7 @@ def create_demo(root: Path) -> None:
     shutil.copytree(PROJECT / "agent", root / "agent",
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     shutil.copy2(PROJECT / "policy.json", root / "policy.json")
+    (root / ".env-source").write_text(str(PROJECT / ".env") + "\n", encoding="utf-8")
     workspace = root / "workspace"
     workspace.mkdir()
     (workspace / "order.py").write_text(BROKEN_ORDER, encoding="utf-8")

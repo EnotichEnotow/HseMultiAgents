@@ -1,0 +1,23 @@
+{
+  "id": "s_25979546f2",
+  "created": "2026-11-26T19:13:11+03:00",
+  "mode": "auto",
+  "skills_enabled": true,
+  "mcp_enabled": true,
+  "title": "",
+  "runs": [
+    "677ceb1b779544ae8e99885e1cc140a9"
+  ],
+  "history": [
+    {
+      "role": "user",
+      "content": "Подготовь недельную сводку по трекеру из tracker/tasks.json в стандартном формате команды и сохрани её в out/report.md."
+    },
+    {
+      "role": "assistant",
+      "content": "Сводка сохранена в `out/report.md`.\n\nИтоги: open — 5, in_progress — 2, closed — 3; просрочены T1, T4 и T8.  \nПроблемы данных: у T11 отсутствует `status`, у T12 указан пустой (недопустимый) `status`.\n[действия агента: load_skill, write_file(out/report.md)]"
+    }
+  ],
+  "current_run": null,
+  "pending_request": null
+}
