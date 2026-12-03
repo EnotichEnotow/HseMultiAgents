@@ -365,8 +365,12 @@ def market_command(args: argparse.Namespace) -> None:
     elif args.action == "search":
         print(json.dumps(service.market.search(" ".join(args.value)), ensure_ascii=False, indent=2))
     elif args.action == "install":
-        info = service.market.install(args.value[0], reason="cli")
-        print(f"установлен {args.value[0]} {info['version']} sha={info['sha256'][:12]}")
+        # market install <name|id> [source_id]
+        info = service.market.install(args.value[0], source_id=args.value[1] if len(args.value) > 1 else None,
+                                      reason="cli")
+        origin = info.get("origin") or {}
+        print(f"установлен {args.value[0]} {info['version']} из {info['source']} sha={info['sha256'][:12]}"
+              + (f" ({origin.get('url')})" if origin.get("url") else ""))
     elif args.action == "status":
         print(json.dumps({"sources": service.market.sources, "seen": service.market._seen(),
                           "installed": service.market.installed(),

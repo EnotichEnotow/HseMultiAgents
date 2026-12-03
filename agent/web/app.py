@@ -256,10 +256,17 @@ def create_app(root: Path, *, service_factory: Callable[[], AgentService] | None
     def market_check() -> Any:
         return svc().market_check(forced=True)
 
+    @app.get("/api/market/search")
+    def market_search(q: str = "") -> Any:
+        if not q.strip():
+            raise HTTPException(400, "empty query")
+        return {"results": svc().market.search(q.strip()[:200])}
+
     @app.post("/api/market/install")
     def market_install(body: dict = Body(...)) -> Any:
         try:
-            return svc().market.install(str(body.get("name")), reason="web ui")
+            return svc().market.install(str(body.get("name")), source_id=body.get("source") or None,
+                                        reason="web ui")
         except Exception as exc:
             raise HTTPException(400, str(exc)) from exc
 

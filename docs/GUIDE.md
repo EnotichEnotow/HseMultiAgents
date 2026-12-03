@@ -37,7 +37,7 @@ OPENAI_TIMEOUT_SECONDS=300
 ### Проверка установки
 
 ```bash
-python3 -m unittest discover -s tests          # 146 тестов, без сети и без LLM
+python3 -m unittest discover -s tests          # 162 теста, без сети и без LLM
 python3 -m agent mcp                           # подключение MCP-серверов из mcp.json и их инструменты
 python3 -m agent skills list                   # установленные скиллы
 ```
@@ -181,6 +181,31 @@ python3 -m agent skills rollback weekly-status-report            # откат п
 ```bash
 python3 scripts/reset_skills.py
 ```
+
+### Онлайн-маркет SkillsMP
+
+Источник `skillsmp` в `agent.json` → `market.sources`:
+
+```json
+{"id": "skillsmp", "type": "skillsmp", "api_url": "https://skillsmp.com/api/v1",
+ "github_api": "https://api.github.com", "github_raw": "https://raw.githubusercontent.com",
+ "watch_queries": ["task tracker", "weekly status report", "deadline planning"],
+ "results_per_query": 5, "search_limit": 10, "max_files": 40, "max_skill_bytes": 1000000,
+ "timeout_seconds": 20, "check_enabled": true, "check_on_start": true,
+ "check_interval_minutes": 60, "auto_update": true}
+```
+
+```bash
+python3 -m agent market search weekly status report     # локальный каталог + SkillsMP
+python3 -m agent market install deal-tracker            # по имени
+python3 -m agent market install <id-из-поиска>          # по id, если имена совпадают у разных авторов
+python3 -m agent market install deadline-planner study-market   # явно из локального источника
+python3 -m agent market check                           # новинки по watch_queries, обновления по новому коммиту
+```
+
+В UI: вкладка «Скиллы и маркет» → «Поиск в маркете» → «Установить». Агент сам ищет и ставит скиллы инструментами `market_search` / `market_install` (в safe — с подтверждением).
+
+Без ключей: SkillsMP — анонимно, GitHub API — 60 запросов в час. Если лимит кончился, будет `market_error` с подсказкой; можно добавить в `.env` `GITHUB_TOKEN=` и `SKILLSMP_API_KEY=`. Если raw.githubusercontent.com отвечает 429, файлы берутся через GitHub API.
 
 ## 6. Evals (A/B)
 
