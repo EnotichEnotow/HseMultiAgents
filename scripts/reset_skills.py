@@ -24,13 +24,13 @@ if __name__ == "__main__":
         shutil.rmtree(skills)
     skills.mkdir()
     state = ROOT / ".agent_state"
-    for name in ("market_seen.json", "skills_state.json"):
+    for name in ("market_seen.json", "skills_state.json", "market_online.json"):
         (state / name).unlink(missing_ok=True)
     shutil.rmtree(state / "updates", ignore_errors=True)
     config = cfg.load(ROOT)
     market = Market(ROOT, skills, state, config["market"]["sources"])
     for name in BASE:
-        info = market.install(name, reason="initial install")
+        info = market.install(name, source_id="study-market", reason="initial install")
         print(f"installed {name} {info['version']}")
     market.refresh(forced=True)  # remember what the market had, so v1 extras are not "new" later
     print("skills reset to market v1")

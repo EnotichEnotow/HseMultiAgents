@@ -42,7 +42,7 @@
 
 ## Что может сделать проверяющий (без правки agent loop)
 
-- **Разобрать сохранённые результаты без ключа:** `python3 -m evals summary evals/results/final-ab`, `python3 -m agent --state <папка trial>/state stats <session_id>` (и `doctor`), тесты `python3 -m unittest discover -s tests` (146, без сети и LLM).
+- **Разобрать сохранённые результаты без ключа:** `python3 -m evals summary evals/results/final-ab`, `python3 -m agent --state <папка trial>/state stats <session_id>` (и `doctor`), тесты `python3 -m unittest discover -s tests` (162, без сети и LLM).
 - **Продолжить диалог:** `python3 -m agent chat` (новая сессия) или `python3 -m agent chat --session <id>` (после своего первого запуска; `.agent_state/` в git не хранится).
 - **Добавить новый скилл:** создать `skills/<имя>/SKILL.md` — подхватится со следующего сообщения (пример в `docs/GUIDE.md` §2).
 - **Подключить совместимый MCP:** добавить запись в `mcp.json` (например включить `time`) → `python3 -m agent mcp`.
@@ -80,7 +80,7 @@ python3 -m agent ui                 # http://127.0.0.1:8765 (или --port 9000)
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env              # вписать свой ключ и адрес модели
-python3 -m unittest discover -s tests     # 146 тестов, без сети и без LLM
+python3 -m unittest discover -s tests     # 162 теста, без сети и без LLM
 python3 -m agent chat                     # интерактивный режим (safe)
 python3 -m agent ui                       # веб-интерфейс http://127.0.0.1:8765
 python3 -m evals run                      # A/B: 30 запусков с настоящей моделью
@@ -230,13 +230,30 @@ python3 -m evals run --resume evals/results/final-ab
 ценой +24% токенов (шаг самопроверки) — это близко к порогу 25%, но в его пределах. Откат проверен: `python3 -m agent skills rollback weekly-status-report`
 возвращает 1.0.0 (а также детерминированными тестами).
 
+## Онлайн-маркет SkillsMP
+
+Основной источник скиллов — онлайн-каталог [SkillsMP](https://skillsmp.com) (источник `skillsmp` в `agent.json`); локальный `market/` оставлен запасным источником для своих скиллов трекера и для тестов без сети.
+- Поиск: SkillsMP API (`/api/v1/skills/search`), файлы скилла скачиваются с GitHub по `githubUrl`.
+- Версия онлайн-скилла = commit SHA последнего изменения его папки; файлы берутся ровно из этого коммита, в `installed.json` записываются источник, автор, ссылка, коммит и sha256.
+- Новинки — по запросам `watch_queries`, обновления — по смене коммита у установленных; обновление становится кандидатом и проходит тот же eval (уровень 9).
+- Безопасность: только HTTPS, таймауты, лимиты на размер и число файлов, проверка путей, проверка `SKILL.md`, ничего не выполняется, отказ при другом содержимом того же коммита, имя не перезаписывает скилл из другого источника. Ключи `SKILLSMP_API_KEY` и `GITHUB_TOKEN` необязательны, хранятся в `.env`.
+
+```bash
+python3 -m agent market search weekly status report
+python3 -m agent market install <имя или id>
+python3 -m agent market check
+```
+
+Код: `agent/market_online.py`, `agent/market.py`; тесты: `tests/test_hw2_market_online.py`. Подробности и скриншоты: `docs/online-market/`.
+
 ## Тесты
 
-`python3 -m unittest discover -s tests` запускает 146 тестов: 79 из ДЗ 1 и 67 новых. Они не требуют сети и LLM: модель подменяется `ScriptedModel`, MCP-серверы настоящие (запускаются процессами). Что покрыто:
+`python3 -m unittest discover -s tests` запускает 162 теста: 79 из ДЗ 1 и 83 новых. Они не требуют сети и LLM: модель подменяется `ScriptedModel`, MCP-серверы настоящие (запускаются процессами). Что покрыто:
 - скиллы, диалог и контекст, подтверждения и отказы, policy, версии A и B, снимок версий;
 - usage, маскировка секретов, MCP (таймаут, ошибка, падение сервера, запрет, side effect, схема);
 - доктор (проблема и нормальный случай на каждое правило);
 - проверки evals, runner с resume, настоящие trials на подставной модели;
 - маркет (v1→v2, без дубликатов, выключенное автообновление, битый пакет, подмена хеша, недоступный маркет, откат);
+- онлайн-маркет SkillsMP на подставном HTTP-сервере: поиск, установка с закреплением коммита, обновление по новому коммиту, отказ при подмене содержимого, опасных путях, превышении лимитов, битом SKILL.md, конфликте имён, недоступном API, обход лимита raw.githubusercontent.com;
 - правило решения и ветки принять / отклонить / откатить;
 - веб-API.
