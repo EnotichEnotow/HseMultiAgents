@@ -101,6 +101,10 @@
       <div id="sources"></div>
       <div class="row"><button class="btn" onclick="marketCheck()">Проверить сейчас</button>
         <span class="muted">Автопроверка: при старте и по интервалу (фоновый таймер)</span></div>
+      <h3>Поиск в маркете</h3>
+      <div class="row"><input id="mSearch" placeholder="например: weekly status report" size="34"
+        onkeydown="if(event.key==='Enter')marketSearch()"><button class="btn" onclick="marketSearch()">Найти</button></div>
+      <div id="mResults"></div>
       <h3>Каталог</h3><div id="catalog"></div>
       <h3>Новинки и события маркета</h3><div id="marketEvents"></div>
     </div>
@@ -274,19 +278,25 @@ async function loadSkills(){
      <details><summary class="muted">SKILL.md</summary><pre>${esc(k.body)}</pre></details></div>`).join("")
      + s.errors.map(e => `<div class="pill bad">${esc(e.path)}: ${esc(e.error)}</div>`).join("");
   const m = await api("/api/market");
-  $("sources").innerHTML = m.sources.map(src => `<div class="row"><b>${esc(src.id)}</b> <span class="muted">${esc(src.path)}</span>
+  $("sources").innerHTML = m.sources.map(src => `<div class="row"><b>${esc(src.id)}</b> <span class="muted">${esc(src.type==="skillsmp" ? "онлайн: "+src.api_url : src.path)}</span>
      <label><input type="checkbox" ${src.check_enabled!==false?"checked":""} onchange="setSource('${src.id}',{check_enabled:this.checked})"> проверка</label>
      <label><input type="checkbox" ${src.auto_update?"checked":""} onchange="setSource('${src.id}',{auto_update:this.checked})"> автообновление</label>
      интервал <input type="number" value="${src.check_interval_minutes}" style="width:60px" onchange="setSource('${src.id}',{check_interval_minutes:this.value})"> мин
      <span class="muted">ревизия ${esc(m.seen[src.id]?.revision||"-")}, проверено ${esc(m.seen[src.id]?.last_check||"-")}</span></div>`).join("");
-  $("catalog").innerHTML = `<table><tr><th>скилл</th><th>версия</th><th>установлено</th><th></th></tr>` + m.catalog.map(c => c.error ? `<tr><td colspan=4 class="pill bad">${esc(c.error)}</td></tr>` :
-     `<tr><td><b>${esc(c.name)}</b><div class="muted">${esc(c.description)}</div></td><td>${esc(c.version)}</td><td>${esc(c.installed_version||"—")}</td>
-      <td>${c.installed_version?"":`<button class="btn sec" onclick="install('${c.name}')">Установить</button>`}</td></tr>`).join("") + "</table>";
+  $("catalog").innerHTML = `<table><tr><th>источник</th><th>скилл</th><th>версия</th><th>установлено</th><th></th></tr>` + m.catalog.map(c => c.error ? `<tr><td>${esc(c.source)}</td><td colspan=4 class="pill bad">${esc(c.error)}</td></tr>` :
+     `<tr><td>${esc(c.source)}</td><td><b>${esc(c.name)}</b>${c.author?` <span class="muted">· ${esc(c.author)} · ★${esc(c.stars)}</span>`:""}<div class="muted">${esc((c.description||"").slice(0,220))}</div>${c.url?`<a class="muted" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub</a>`:""}</td><td>${esc(c.version)}</td><td>${esc(c.installed_version||"—")}</td>
+      <td>${c.installed_version?"":`<button class="btn sec" onclick="install('${esc(c.id||c.name)}','${esc(c.source)}')">Установить</button>`}</td></tr>`).join("") + "</table>";
   $("marketEvents").innerHTML = m.events.slice().reverse().map(e => `<div class="ev ${evClass(e.type)}"><span class="muted">${esc(e.time.slice(5,19))}</span> <span class="t">${esc(e.type)}</span> ${esc(JSON.stringify(e.data).slice(0,240))}</div>`).join("");
 }
 async function toggleSkill(n, on){ await api(`/api/skills/${n}/enabled`, {method:"POST", body:{enabled:on}}); toast(`${n}: ${on?"включён":"выключен"} со следующего run`); }
 async function rollback(n){ const r = await api(`/api/skills/${n}/rollback`, {method:"POST"}); toast(`откат: ${n} → ${r.version}`); loadSkills(); loadUpdates(); }
-async function install(n){ const r = await api("/api/market/install", {method:"POST", body:{name:n}}); toast(`установлен ${n} ${r.version}`); loadSkills(); }
+async function install(n, src){ const r = await api("/api/market/install", {method:"POST", body:{name:n, source:src||null}}); toast(`установлен ${n} ${r.version} из ${r.source}`); loadSkills(); }
+async function marketSearch(){ const q = $("mSearch").value.trim(); if(!q) return;
+  $("mResults").innerHTML = `<div class="muted">ищу «${esc(q)}»…</div>`;
+  const r = await api(`/api/market/search?q=${encodeURIComponent(q)}`);
+  $("mResults").innerHTML = r.results.length ? `<table><tr><th>источник</th><th>скилл</th><th></th></tr>` + r.results.map(c =>
+    `<tr><td>${esc(c.source)}</td><td><b>${esc(c.name)}</b>${c.author?` <span class="muted">· ${esc(c.author)} · ★${esc(c.stars)}</span>`:""}<div class="muted">${esc((c.description||"").slice(0,220))}</div>${c.url?`<a class="muted" href="${esc(c.url)}" target="_blank" rel="noopener">GitHub</a>`:""}</td>
+     <td><button class="btn sec" onclick="install('${esc(c.id||c.name)}','${esc(c.source)}')">Установить</button></td></tr>`).join("") + "</table>" : `<div class="muted">ничего не найдено</div>`; }
 async function marketCheck(){ const r = await api("/api/market/check", {method:"POST"}); toast(r.map(x=>`${x.source}: новые ${x.new_skills.length}, обновления ${x.updates.length}, ошибки ${x.errors.length}`).join("; ")); loadSkills(); checkNews(); }
 async function setSource(id, body){ await api(`/api/market/sources/${id}`, {method:"PUT", body}); toast("настройка источника сохранена"); }
 // ---------------------------------------------------------------- mcp

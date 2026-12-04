@@ -167,6 +167,14 @@ class SkillCatalog:
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
         self.state_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def _installed_versions(self) -> dict[str, str]:
+        """Versions from installed.json for skills whose SKILL.md has no version."""
+        try:
+            data = json.loads((self.directory / "installed.json").read_text(encoding="utf-8"))
+            return {k: str(v.get("version")) for k, v in data.get("skills", {}).items()}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
     # --------------------------------------------------------------- discovery
     def discover(self, *, include_disabled: bool = False) -> tuple[list[Skill], list[dict[str, str]]]:
         skills: list[Skill] = []
@@ -174,6 +182,7 @@ class SkillCatalog:
         if not self.directory.is_dir():
             return skills, errors
         switches = self.switches()
+        installed = self._installed_versions()
         for folder in sorted(self.directory.iterdir()):
             if not folder.is_dir() or folder.name.startswith((".", "_")):
                 continue
@@ -184,6 +193,8 @@ class SkillCatalog:
                 continue
             if not include_disabled and switches.get(skill.name, True) is False:
                 continue
+            if skill.version == "0.0.0" and installed.get(skill.name):
+                skill.version = installed[skill.name]  # online skills: version = commit SHA
             skills.append(skill)
         return skills, errors
 

@@ -11,6 +11,10 @@ Install is done by the runtime only: copy package → verify sha256 and
 nothing from the catalog is ever executed. A broken package or an unreachable
 market never touches the installed working copy.
 
+A source with ``"type": "skillsmp"`` is an online market (SkillsMP catalog,
+files from GitHub), see ``agent/market_online.py``. For such skills the version
+is the commit SHA of the skill folder, and ``installed.json`` keeps its origin.
+
 Layout of the skills directory::
 
     skills/<name>/                 active version (what the loader sees)
@@ -29,6 +33,7 @@ from typing import Any, Callable
 
 from .config import write_json
 from .events import now
+from .market_online import OnlineError, SkillsMPSource, read_keys
 from .policy import PolicyError
 from .skills import SkillError, dir_hash, load_skill_dir
 
@@ -56,6 +61,119 @@ class Market:
         self.emit = emit or (lambda kind, data: None)
         self.update_policy = update_policy or {"gate": "eval"}
         self.on_candidate: Callable[[dict[str, Any]], None] | None = None
+        self._online: dict[str, SkillsMPSource] = {}
+
+    # ---------------------------------------------------------- online source
+    @staticmethod
+    def is_online(source: dict[str, Any]) -> bool:
+        return source.get("type") == "skillsmp"
+
+    def online(self, source: dict[str, Any]) -> SkillsMPSource:
+        if source["id"] not in self._online:
+            self._online[source["id"]] = SkillsMPSource(source, read_keys(self.root))
+        return self._online[source["id"]]
+
+    @property
+    def online_cache_file(self) -> Path:
+        return self.state_dir / "market_online.json"
+
+    def _online_cache(self) -> dict[str, Any]:
+        if not self.online_cache_file.is_file():
+            return {}
+        return json.loads(self.online_cache_file.read_text(encoding="utf-8"))
+
+    def _remember_online(self, source_id: str, entries: list[dict[str, Any]], *, merge: bool = False) -> None:
+        cache = self._online_cache()
+        old = cache.get(source_id, {}).get("skills", []) if merge else []
+        by_key = {e.get("id") or e["name"]: e for e in old}
+        by_key.update({e.get("id") or e["name"]: e for e in entries})
+        cache[source_id] = {"time": now(), "skills": list(by_key.values())[-200:]}
+        write_json(self.online_cache_file, cache)
+
+    @staticmethod
+    def _origin(entry: dict[str, Any]) -> dict[str, Any]:
+        keys = ("id", "author", "url", "skill_url", "owner", "repo", "ref", "dir", "commit")
+        return {k: entry.get(k) for k in keys}
+
+    def _read_online_index(self, source: dict[str, Any]) -> dict[str, Any]:
+        """Catalog of an online source: watch queries + installed online skills (with versions)."""
+        client = self.online(source)
+        found: dict[str, dict[str, Any]] = {}
+        try:
+            for query in source.get("watch_queries", []):
+                for entry in client.search(str(query), int(source.get("results_per_query", 5))):
+                    found.setdefault(entry["name"], entry)
+            for name, info in self.installed().items():
+                origin = info.get("origin")
+                if info.get("source") != source["id"] or not isinstance(origin, dict):
+                    continue
+                entry = {**(found.get(name) or {}), **origin, "name": name}
+                entry.setdefault("description", "")
+                commit = client.commit_of(entry)
+                entry.update(version=commit[:12], commit=commit)
+                found[name] = entry
+        except OnlineError as exc:
+            raise MarketError(f"market {source['id']} is unavailable: {exc}") from exc
+        entries = list(found.values())
+        self._remember_online(source["id"], entries, merge=True)
+        return {"name": source["id"], "revision": now()[:16], "skills": entries}
+
+    def _resolve_online(self, source: dict[str, Any], key: str,
+                        version: str | None) -> dict[str, Any] | None:
+        """Find a catalog entry by exact name or SkillsMP id and pin it to the current commit."""
+        client = self.online(source)
+        pool = self._online_cache().get(source["id"], {}).get("skills", [])
+        matches = [e for e in pool if key in (e.get("id"), e.get("name"))]
+        if not matches:
+            try:
+                pool = client.search(key, 10)
+            except OnlineError as exc:
+                raise MarketError(f"market {source['id']} is unavailable: {exc}") from exc
+            self._remember_online(source["id"], pool, merge=True)
+            matches = [e for e in pool if key in (e.get("id"), e.get("name"))]
+        exact = [e for e in matches if e.get("id") == key]
+        unique = {e["url"]: e for e in (exact or matches)}
+        if not unique:
+            return None
+        if len(unique) > 1:
+            ids = ", ".join(e.get("id") or e["url"] for e in unique.values())
+            raise MarketError(f"several online skills are named {key}; install one by id: {ids}")
+        entry = dict(next(iter(unique.values())))
+        try:
+            commit = client.commit_of(entry)
+        except OnlineError as exc:
+            raise MarketError(f"market {source['id']} is unavailable: {exc}") from exc
+        if version and not commit.startswith(version):
+            raise MarketError(f"{entry['name']}: version {version} is not the current commit {commit[:12]}")
+        entry.update(version=commit[:12], commit=commit)
+        return entry
+
+    def _stage_online(self, source: dict[str, Any], entry: dict[str, Any]) -> Path:
+        """Download a pinned commit into staging and verify it. Nothing is executed."""
+        if not entry.get("commit"):
+            raise MarketError(f"package {entry['name']}: no commit to download")
+        staging = self.skills_dir / ".staging" / f"{entry['name']}-{entry['version']}-{uuid.uuid4().hex[:6]}"
+        target = staging / entry["name"]
+        target.mkdir(parents=True)
+        try:
+            try:
+                self.online(source).download(entry, entry["commit"], target)
+            except OnlineError as exc:
+                raise MarketError(f"package {entry['name']}: {exc}") from exc
+            try:
+                load_skill_dir(target)
+            except SkillError as exc:
+                raise MarketError(f"package {entry['name']}: invalid SKILL.md: {exc}") from exc
+            actual = dir_hash(target)
+            stored = self.skills_dir / ".versions" / entry["name"] / entry["version"] / entry["name"]
+            if stored.is_dir() and dir_hash(stored) != actual:
+                raise MarketError(f"package {entry['name']} {entry['version']}: content differs from the "
+                                  f"copy installed earlier for the same commit")
+            entry["sha256"] = actual
+        except Exception:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        return target
 
     # ----------------------------------------------------------------- files
     @property
@@ -100,6 +218,8 @@ class Market:
 
     # --------------------------------------------------------------- catalog
     def read_index(self, source: dict[str, Any]) -> dict[str, Any]:
+        if self.is_online(source):
+            return self._read_online_index(source)
         path = self.source_path(source) / "index.json"
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -134,6 +254,20 @@ class Market:
         installed = self.installed()
         out = []
         for source in self.sources:
+            if self.is_online(source):  # no network here: last check/search result
+                cached = self._online_cache().get(source["id"])
+                if cached is None:
+                    out.append({"source": source["id"], "error": f"{source['id']}: not checked yet"})
+                    continue
+                for entry in cached["skills"]:
+                    inst = installed.get(entry["name"])
+                    out.append({"source": source["id"], "name": entry["name"],
+                                "version": entry.get("version") or "latest",
+                                "description": entry.get("description", ""), "id": entry.get("id"),
+                                "author": entry.get("author"), "stars": entry.get("stars"),
+                                "url": entry.get("url"),
+                                "installed_version": inst["version"] if inst else None})
+                continue
             try:
                 index = self.read_index(source)
             except MarketError as exc:
@@ -149,17 +283,35 @@ class Market:
     def search(self, query: str) -> list[dict[str, Any]]:
         words = [w for w in query.lower().split() if len(w) > 2]
         found = []
+        online_ids = {s["id"] for s in self.sources if self.is_online(s)}
         for item in self.catalog():
-            if "error" in item or item["installed_version"]:
+            if "error" in item or item["installed_version"] or item["source"] in online_ids:
                 continue
             text = (item["name"] + " " + item["description"]).lower()
             if not words or any(w[:5] in text for w in words):
                 found.append({k: item[k] for k in ("source", "name", "version", "description")})
+        installed = self.installed()
+        for source in self.sources:
+            if not self.is_online(source):
+                continue
+            try:
+                results = self.online(source).search(query, int(source.get("search_limit", 10)))
+            except OnlineError as exc:
+                self.emit("market_error", {"source": source["id"], "error": str(exc)})
+                continue
+            self._remember_online(source["id"], results, merge=True)
+            for entry in results:
+                if entry["name"] not in installed:
+                    found.append({"source": source["id"], "name": entry["name"], "id": entry["id"],
+                                  "author": entry["author"], "stars": entry["stars"],
+                                  "description": entry["description"][:300], "url": entry["url"]})
         return found
 
     # --------------------------------------------------------------- install
     def _stage(self, source: dict[str, Any], entry: dict[str, Any]) -> Path:
         """Copy a package into staging and verify it. Never touches active copies."""
+        if self.is_online(source):
+            return self._stage_online(source, entry)
         package = (self.source_path(source) / entry["path"]).resolve()
         base = self.source_path(source).resolve()
         if base not in package.parents or not package.is_dir():
@@ -194,7 +346,8 @@ class Market:
         shutil.rmtree(staged.parent, ignore_errors=True)
         return destination
 
-    def activate(self, name: str, version: str, *, source: str, revision: str, reason: str) -> dict[str, Any]:
+    def activate(self, name: str, version: str, *, source: str, revision: str, reason: str,
+                 origin: dict[str, Any] | None = None) -> dict[str, Any]:
         stored = self.skills_dir / ".versions" / name / version / name
         if not stored.is_dir():
             raise MarketError(f"version {version} of {name} is not stored locally")
@@ -213,6 +366,9 @@ class Market:
         history.append({"version": version, "time": now(), "reason": reason})
         data[name] = {"version": version, "source": source, "revision": revision,
                       "sha256": skill.sha256, "installed_at": now(), "history": history[-20:]}
+        origin = origin if origin is not None else previous.get("origin")
+        if origin and source == previous.get("source", source):
+            data[name]["origin"] = origin
         self._save_installed(data)
         return data[name]
 
@@ -221,23 +377,40 @@ class Market:
         sources = [self.source(source_id)] if source_id else self.sources
         last_error = None
         for source in sources:
-            try:
-                index = self.read_index(source)
-            except MarketError as exc:
-                last_error = exc
-                continue
-            entries = [e for e in index["skills"] if e["name"] == name and
-                       (version is None or e["version"] == version)]
-            if not entries:
-                continue
-            entry = max(entries, key=lambda e: version_key(e["version"]))
+            if self.is_online(source):
+                try:
+                    entry = self._resolve_online(source, name, version)
+                except MarketError as exc:
+                    last_error = exc
+                    continue
+                if entry is None:
+                    continue
+                revision = entry["version"]
+            else:
+                try:
+                    index = self.read_index(source)
+                except MarketError as exc:
+                    last_error = exc
+                    continue
+                entries = [e for e in index["skills"] if e["name"] == name and
+                           (version is None or e["version"] == version)]
+                if not entries:
+                    continue
+                entry = max(entries, key=lambda e: version_key(e["version"]))
+                revision = index["revision"]
+            existing = self.installed().get(entry["name"])
+            if existing and existing.get("source") not in (None, source["id"]):
+                raise MarketError(f"skill {entry['name']} is already installed from {existing['source']}; "
+                                  f"names must be unique")
             staged = self._stage(source, entry)
-            self._store_version(staged, name, entry["version"])
-            info = self.activate(name, entry["version"], source=source["id"],
-                                 revision=index["revision"], reason=reason)
-            self.emit("skill_installed", {"name": name, "version": entry["version"],
-                                          "source": source["id"], "revision": index["revision"],
-                                          "sha256": info["sha256"], "reason": reason})
+            self._store_version(staged, entry["name"], entry["version"])
+            info = self.activate(entry["name"], entry["version"], source=source["id"], revision=revision,
+                                 reason=reason, origin=self._origin(entry) if self.is_online(source) else None)
+            event = {"name": entry["name"], "version": entry["version"], "source": source["id"],
+                     "revision": revision, "sha256": info["sha256"], "reason": reason}
+            if self.is_online(source):
+                event.update(author=entry.get("author"), url=entry.get("url"))
+            self.emit("skill_installed", event)
             return info
         raise MarketError(str(last_error) if last_error else f"skill {name} not found in market")
 
@@ -268,6 +441,8 @@ class Market:
         info = {"name": entry["name"], "version": entry["version"], "old_version": installed.get("version"),
                 "source": source["id"], "revision": revision, "created_at": now(),
                 "sha256": entry["sha256"], "status": "pending_eval"}
+        if self.is_online(source):
+            info["origin"] = self._origin(entry)
         write_json(destination / "candidate.json", info)
         self.emit("update_candidate_created", info)
         return info
@@ -316,7 +491,12 @@ class Market:
                                                    "version": entry["version"],
                                                    "description": entry["description"]})
                 continue
-            if version_key(entry["version"]) <= version_key(inst["version"]):
+            if inst.get("source") not in (None, source["id"]):
+                continue  # same name, but installed from another source: not our update
+            if self.is_online(source):
+                if not entry.get("version") or entry["version"] == inst["version"]:
+                    continue
+            elif version_key(entry["version"]) <= version_key(inst["version"]):
                 continue
             key = f"{name}@{entry['version']}"
             already = (self.candidate_dir(name, entry["version"]).exists() or key in decisions)
@@ -334,7 +514,8 @@ class Market:
                     staged = self._stage(source, entry)
                     self._store_version(staged, name, entry["version"])
                     self.activate(name, entry["version"], source=source["id"],
-                                  revision=index["revision"], reason="auto-update")
+                                  revision=index["revision"], reason="auto-update",
+                                  origin=self._origin(entry) if self.is_online(source) else None)
                     record = dict(decisions)
                     record[key] = {"accepted": True, "reason": "gate=validate", "time": now()}
                     write_json(self.decisions_file, record)
@@ -406,14 +587,15 @@ class MarketTools:
     DEFS = [
         {"type": "function", "function": {
             "name": "market_search",
-            "description": "Search the skill market for skills that are NOT installed yet. "
-                           "Use when no installed skill fits the task.",
+            "description": "Search the skill market (local catalog and the online SkillsMP catalog) "
+                           "for skills that are NOT installed yet. Use when no installed skill fits the task.",
             "parameters": {"type": "object", "properties": {"query": {"type": "string"}},
                            "required": ["query"], "additionalProperties": False}}},
         {"type": "function", "function": {
             "name": "market_install",
-            "description": "Install one skill from the market by exact name (runtime verifies "
-                           "hash and SKILL.md). It becomes available from the NEXT run.",
+            "description": "Install one skill from the market by exact name or by the id returned by "
+                           "market_search (runtime downloads it, verifies hash and SKILL.md). "
+                           "It becomes available from the NEXT run.",
             "parameters": {"type": "object", "properties": {"name": {"type": "string"}},
                            "required": ["name"], "additionalProperties": False}}},
     ]
@@ -444,5 +626,7 @@ class MarketTools:
             info = self.market.install(args["name"], reason=f"agent run {run_id}")
         except MarketError as exc:
             raise ValueError(str(exc)) from exc
-        return {"installed": args["name"], "version": info["version"], "sha256": info["sha256"],
-                "note": "available from the next run"}
+        name = next((n for n, i in self.market.installed().items()
+                     if (i.get("origin") or {}).get("id") == args["name"]), args["name"])
+        return {"installed": name, "source": info["source"], "version": info["version"],
+                "sha256": info["sha256"], "note": "available from the next run"}

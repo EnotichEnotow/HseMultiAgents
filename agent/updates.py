@@ -162,7 +162,8 @@ class UpdateManager:
             shutil.copytree(candidate_dir / name, target / name)
             self.market.activate(name, version, source=candidate.get("source", "market"),
                                  revision=candidate.get("revision", ""),
-                                 reason=f"accepted by update eval {record['update_id']}")
+                                 reason=f"accepted by update eval {record['update_id']}",
+                                 origin=candidate.get("origin"))
         shutil.rmtree(candidate_dir, ignore_errors=True)
         write_json(work / "decision.json", record)
         decisions = self.market.decisions()
